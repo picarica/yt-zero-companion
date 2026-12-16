@@ -1,0 +1,25 @@
+/* popconfirm */
+.popconfirm-popover {
+  position: fixed;
+  z-index: 9999;
+  background: var(--card-overlay-bg);
+  backdrop-filter: var(--card-backdrop);
+  border: 1px solid var(--card-edge, var(--surface-3));
+  border-radius: 8px;
+  padding: 12px 14px;
+  box-shadow: var(--card-gloss), 0 4px 20px rgba(0,0,0,0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(220px, calc(100vw - 16px));
+}
+.popconfirm-msg {
+  font-size: 13px;
+  color: var(--text);
+  line-height: 1.4;
+}
+.popconfirm-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

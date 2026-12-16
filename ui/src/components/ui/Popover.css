@@ -1,0 +1,18 @@
+.ui-popover { display: inline-flex; position: relative; }
+.ui-popover__content { --ui-popover-align-transform: translateX(0); background: var(--card-overlay-bg); backdrop-filter: var(--card-backdrop); border: 0; border-radius: 12px; box-shadow: var(--card-shadow), 0 4px 24px rgba(0,0,0,.55); min-width: 190px; padding: 12px; position: absolute; z-index: 60; }
+.ui-popover__content[data-placement="bottom"] { bottom: auto; top: calc(100% + 6px); }
+.ui-popover__content[data-placement="top"] { bottom: calc(100% + 6px); top: auto; }
+.ui-popover__content[data-placement="bottom"][data-state="open"] { animation: ui-popover-in-bottom 160ms cubic-bezier(.22, 1, .36, 1); transform-origin: top; }
+.ui-popover__content[data-placement="top"][data-state="open"] { animation: ui-popover-in-top 160ms cubic-bezier(.22, 1, .36, 1); transform-origin: bottom; }
+.ui-popover__content[data-placement="bottom"][data-state="closed"] { animation: ui-popover-out-bottom 120ms ease-in forwards; pointer-events: none; }
+.ui-popover__content[data-placement="top"][data-state="closed"] { animation: ui-popover-out-top 120ms ease-in forwards; pointer-events: none; }
+.ui-popover__content--menu { padding: 6px; }
+.ui-popover__content--start { left: 0; }
+.ui-popover__content--center { --ui-popover-align-transform: translateX(-50%); left: 50%; transform: var(--ui-popover-align-transform); }
+.ui-popover__content--end { right: 0; }
+.ui-popover__title { color: var(--text-2); font-size: 11px; font-weight: 700; letter-spacing: .04em; margin-bottom: 9px; text-transform: uppercase; }
+@keyframes ui-popover-in-bottom { from { opacity: 0; transform: var(--ui-popover-align-transform) translateY(-4px) scale(.98); } to { opacity: 1; transform: var(--ui-popover-align-transform) translateY(0) scale(1); } }
+@keyframes ui-popover-in-top { from { opacity: 0; transform: var(--ui-popover-align-transform) translateY(4px) scale(.98); } to { opacity: 1; transform: var(--ui-popover-align-transform) translateY(0) scale(1); } }
+@keyframes ui-popover-out-bottom { to { opacity: 0; transform: var(--ui-popover-align-transform) translateY(-3px) scale(.98); } }
+@keyframes ui-popover-out-top { to { opacity: 0; transform: var(--ui-popover-align-transform) translateY(3px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .ui-popover__content[data-state] { animation-duration: 1ms; } }

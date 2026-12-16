@@ -1,0 +1,69 @@
+/* ---------- Profiles in settings ---------- */
+.profile-management-toolbar { margin: 0 0 14px; }
+.profile-management-toolbar__access { display: flex; flex-wrap: wrap; gap: 8px; }
+.profile-management-list { display: grid; gap: 10px; }
+.profile-management-item { background: var(--card-inset); border: 1px solid var(--card-edge, var(--surface-3)); border-radius: 12px; min-width: 0; overflow: hidden; }
+.profile-management-skeleton__avatar { border-radius: 50%; height: 44px; width: 44px; }
+.profile-management-skeleton__select { border-radius: 8px; display: block; height: 36px; width: 100%; }
+.profile-management-skeleton__edit { border-radius: 99px; display: block; height: 36px; width: 82px; }
+.profile-management-item--active { border-color: color-mix(in srgb,var(--accent) 72%,var(--surface-3)); }
+.profile-management-item__summary { align-items: center; display: grid; gap: 14px; grid-template-columns: auto minmax(150px,1fr) minmax(190px,260px) auto; min-width: 0; padding: 13px 14px; }
+.profile-management-item__identity { display: grid; gap: 5px; min-width: 0; }
+.profile-management-item__name { align-items: center; display: flex; font-size: 14px; font-weight: 650; gap: 7px; min-width: 0; }
+.profile-management-item__name svg { color: var(--accent); }
+.profile-management-item__meta { align-items: center; color: var(--text-2); display: flex; flex-wrap: wrap; font-size: 11.5px; gap: 5px 8px; min-width: 0; }
+.profile-management-item__role { display: grid; gap: 5px; min-width: 0; }
+.profile-management-item__role > span:first-child { color: var(--text-2); font-size: 10.5px; font-weight: 650; }
+.profile-management-item__role > .ui-badge { justify-self: start; }
+.profile-management-item__role .ui-select-menu__trigger { max-width: 100%; width: 100%; }
+.profile-management-item__editor { border-top: 1px solid var(--surface-3); padding: 16px; }
+.profile-creation-panel { align-items: start; background: var(--card-inset); border: 1px solid var(--card-edge, var(--surface-3)); border-radius: 12px; display: grid; gap: 14px; grid-template-columns: auto minmax(0,1fr) auto; margin-top: 12px; padding: 14px; }
+.profile-creation-panel__fields { display: grid; gap: 12px; min-width: 0; }
+.profile-creation-panel__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.profile-edit-grid { display: flex; flex-direction: column; gap: 16px; }
+.profile-edit-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.profile-password-fields { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.profile-password-feedback { margin-top: 12px; }
+@container settings-section (max-width: 700px) {
+  .profile-password-fields { grid-template-columns: minmax(0, 1fr); }
+  .profile-management-item__summary { grid-template-columns: auto minmax(0,1fr) auto; }
+  .profile-management-item__role { grid-column: 2 / -1; grid-row: 2; }
+}
+@container settings-section (max-width: 460px) {
+  .profile-management-toolbar, .profile-management-toolbar__access { align-items: stretch; flex-direction: column; }
+  .profile-management-toolbar .ui-button { width: 100%; }
+  .profile-management-item__summary { align-items: start; grid-template-columns: auto minmax(0,1fr); }
+  .profile-management-item__edit { grid-column: 1 / -1; width: 100%; }
+  .profile-management-item__role { grid-column: 1 / -1; }
+  .profile-creation-panel { grid-template-columns: auto minmax(0,1fr); }
+  .profile-creation-panel__actions { grid-column: 1 / -1; }
+  .profile-creation-panel__actions .ui-button { flex: 1; }
+}
+
+/* Avatar + name side by side */
+.profile-edit-top { display: flex; gap: 16px; align-items: center; }
+.profile-avatar-editable { position: relative; flex-shrink: 0; cursor: pointer; border-radius: 50%; }
+.profile-avatar-overlay {
+  position: absolute; inset: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.5); color: #fff; opacity: 0; transition: opacity 0.15s;
+}
+.profile-avatar-editable:hover .profile-avatar-overlay { opacity: 1; }
+.profile-avatar-remove { position: absolute; top: -2px; right: -2px; }
+.profile-avatar-remove-btn {
+  width: 22px; height: 22px; padding: 0; border-radius: 50%;
+  background: var(--surface-3); color: var(--text); border: 2px solid var(--surface);
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.profile-avatar-remove-btn:hover { background: var(--live); color: #fff; }
+.profile-name-field { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.profile-name-field .form-input { width: 100%; }
+
+.profile-color-section { display: flex; flex-direction: column; gap: 8px; }
+.profile-color-swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+.profile-color-swatch {
+  width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
+  border: 2px solid transparent;
+}
+.profile-color-swatch.selected { border-color: var(--text); }
+.profile-edit-row input.input-error { border-color: var(--live); }

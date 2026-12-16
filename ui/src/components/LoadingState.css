@@ -1,0 +1,161 @@
+.skeleton-video-card,
+.skeleton-playlist-item {
+  pointer-events: none;
+}
+
+.skeleton-video-card {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.skeleton-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius);
+}
+
+.skeleton-duration {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  width: 38px;
+  height: 16px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.38);
+}
+
+.skeleton-video-card-body {
+  display: flex;
+  flex-direction: row;
+  gap: 10px;
+  padding: 10px 2px 0;
+}
+
+.skeleton-video-card-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.sidebar-skeleton-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.skeleton-line-title {
+  height: 13px;
+  max-width: 92%;
+}
+
+.skeleton-line-title.short {
+  max-width: 68%;
+}
+
+.skeleton-video-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.skeleton-line-channel,
+.skeleton-line-time {
+  width: 34%;
+  height: 10px;
+}
+
+.skeleton-line-time {
+  width: 22%;
+}
+
+.skeleton-line-meta {
+  width: 42%;
+  height: 11px;
+  margin-top: 3px;
+}
+
+.skeleton-meta-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  flex-shrink: 0;
+}
+
+.skeleton-title {
+  display: block;
+  width: 160px;
+  max-width: 100%;
+  height: 1em;
+  margin: 0.1em 0;
+  border-radius: 99px;
+}
+
+.skeleton-title-section {
+  width: 120px;
+}
+
+.skeleton-page-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skeleton-page-block {
+  height: 160px;
+  margin-top: 6px;
+  border-radius: var(--radius);
+}
+
+.sidebar-skeleton-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar-skeleton-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+}
+
+.sidebar-skeleton-square {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.sidebar-skeleton-item .skeleton-line {
+  height: 10px;
+}
+
+.skeleton-playlist .playlist-item {
+  cursor: default;
+}
+
+.skeleton-playlist-num {
+  width: 18px;
+  height: 12px;
+  margin-top: 2px;
+  border-radius: 99px;
+  flex-shrink: 0;
+}
+
+.skeleton-playlist-thumb {
+  width: 100px;
+  aspect-ratio: 16 / 9;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.skeleton-short {
+  border-radius: var(--radius);
+}

@@ -1,0 +1,100 @@
+.tv-pairing-page {
+  width: min(100%, 540px);
+  margin-inline: auto;
+  padding-block: clamp(12px, 4vh, 48px);
+}
+
+.tv-pairing-connection {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 172px;
+  gap: 24px;
+  margin-bottom: 24px;
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%);
+}
+
+.tv-pairing-brand { position: relative; flex: 0 0 auto; }
+.tv-pairing-logo {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 26px;
+  color: white;
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--bg) 45%, transparent), inset 0 1px 1px #ffffff40;
+}
+.tv-pairing-logo svg { width: 40px; height: 40px; }
+.tv-pairing-brand-name {
+  position: absolute;
+  top: calc(100% + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.tv-pairing-link { display: flex; gap: 9px; color: var(--accent); }
+.tv-pairing-link span { width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .35; }
+.tv-pairing-television { position: relative; width: 128px; flex: 0 0 auto; }
+.tv-pairing-screen {
+  display: grid;
+  place-items: center;
+  height: 82px;
+  border: 3px solid var(--text-3);
+  border-radius: 12px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 12%, var(--surface)), var(--surface));
+  color: var(--accent);
+  box-shadow: inset 0 0 0 4px var(--bg);
+}
+.tv-pairing-screen svg { width: 28px; height: 28px; }
+.tv-pairing-stand { display: block; width: 42px; height: 10px; border-bottom: 3px solid var(--text-3); margin-inline: auto; }
+.tv-pairing-stand::before { content: ""; display: block; width: 3px; height: 100%; background: var(--text-3); margin-inline: auto; }
+.tv-pairing-heading { text-align: center; margin-bottom: 28px; }
+.tv-pairing-heading .ui-page-header__identity { justify-content: center; width: 100%; }
+.tv-pairing-heading .ui-page-header__copy { max-width: 460px; }
+.tv-pairing-card { padding: clamp(20px, 4vw, 32px); margin-bottom: 0; border: 1px solid var(--surface-3); border-radius: 24px; }
+.tv-pairing-code {
+  width: 100%;
+  height: 68px;
+  box-sizing: border-box;
+  font-family: var(--font-mono);
+  font-size: clamp(22px, 5vw, 30px);
+  font-weight: 700;
+  letter-spacing: .15em;
+  text-align: center;
+  text-transform: uppercase;
+}
+.tv-pairing-hint { color: var(--text-2); font-size: 12px; line-height: 1.5; margin: 4px 0 0; }
+.tv-pairing-confirmation { outline: none; }
+.tv-pairing-code-summary { display: flex; justify-content: space-between; align-items: center; min-height: 30px; }
+.tv-pairing-code-summary .ui-badge { font-family: var(--font-mono); letter-spacing: .08em; }
+.tv-pairing-detail-label { display: inline-flex; align-items: center; gap: 10px; color: var(--text-2); }
+.tv-pairing-detail-label svg { width: 18px; height: 18px; }
+.tv-pairing-details .ui-setting-row { display: flex; justify-content: space-between; gap: 16px; }
+.tv-pairing-details .ui-setting-row__control { flex: 0 1 auto; text-align: end; overflow-wrap: anywhere; }
+.tv-pairing-approve { margin-top: 0; }
+.tv-pairing-approve .ui-button { width: 100%; }
+.tv-pairing-page[data-stage="approved"] .tv-pairing-link span { opacity: 1; }
+.tv-pairing-page[data-stage="approved"] .tv-pairing-screen { border-color: var(--accent); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .tv-pairing-page:not([data-stage="approved"]) .tv-pairing-link span { animation: tv-pairing-signal 2.4s ease-in-out infinite; }
+  .tv-pairing-page .tv-pairing-link span:nth-child(2) { animation-delay: .2s; }
+  .tv-pairing-page .tv-pairing-link span:nth-child(3) { animation-delay: .4s; }
+  .tv-pairing-confirmation { animation: tv-pairing-arrive .25s ease-out; }
+  .tv-pairing-screen { transition: border-color .4s ease; }
+}
+@keyframes tv-pairing-signal { 0%, 65%, 100% { opacity: .25; transform: scale(1); } 30% { opacity: 1; transform: scale(1.5); } }
+@keyframes tv-pairing-arrive { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 480px) {
+  .tv-pairing-connection { gap: 18px; height: 144px; }
+  .tv-pairing-logo { width: 68px; height: 68px; border-radius: 21px; }
+  .tv-pairing-television { width: 106px; }
+  .tv-pairing-screen { height: 68px; }
+}

@@ -1,0 +1,32 @@
+.bookmarks-toolbar { margin: -4px 0 24px; }
+.bookmarks-toolbar .chip-bar { flex-wrap: wrap; }
+.bookmarks-skeleton__video { display: flex; gap: 12px; min-width: 0; }
+.bookmarks-skeleton__thumb { aspect-ratio: 16 / 9; border-radius: var(--radius); flex: 0 0 240px; width: 240px; }
+.bookmarks-skeleton__info { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; padding-top: 2px; }
+.bookmarks-skeleton__info .skeleton-line-channel { margin-top: 6px; width: 28%; }
+.bookmarks-skeleton__time { height: 12px; justify-self: end; width: 44px; }
+.bookmarks-skeleton__date { height: 10px; margin-bottom: 8px; width: 120px; }
+.bookmarks-skeleton__text { height: 12px; width: 62%; }
+.bookmarks-skeleton__action { border-radius: 99px; height: 36px; width: 36px; }
+.bookmarks-error { background: color-mix(in srgb, var(--danger) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); border-radius: 10px; color: var(--danger); margin-bottom: 16px; padding: 10px 12px; }
+.bookmark-groups { display: grid; gap: 30px; }
+.bookmark-group { min-width: 0; }
+.bookmark-list { background: var(--card-bg); backdrop-filter: var(--card-backdrop); border: 1px solid var(--card-edge, var(--surface-2)); border-radius: 14px; box-shadow: var(--card-gloss); display: grid; gap: 0; overflow: hidden; padding: 14px 16px; }
+.bookmark-card { min-width: 0; }
+.bookmark-card + .bookmark-card { border-top: 1px solid var(--surface-2); margin-top: 14px; padding-top: 14px; }
+.bookmark-card__notes { background: color-mix(in srgb, var(--surface-2) 26%, transparent); border: 1px solid var(--surface-2); border-radius: 10px; display: grid; gap: 0; margin-top: 12px; overflow: hidden; }
+.bookmark-card__note-row { align-items: center; border-bottom: 1px solid color-mix(in srgb, var(--surface-2) 70%, transparent); display: grid; gap: 22px; grid-template-columns: 72px minmax(0, 1fr) auto; min-height: 58px; padding: 8px 12px; }
+.bookmark-card__note-row:last-child { border-bottom: 0; }
+.bookmark-card__time { color: var(--text-2); display: inline-flex; font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 400; justify-self: end; padding: 0; text-decoration: none; }
+.bookmark-card__time:hover { color: var(--accent); }
+.bookmark-card__note-content { min-width: 0; }
+.bookmark-card__date { color: var(--text-2); display: block; font-size: 11px; margin-bottom: 4px; opacity: .78; }
+.bookmark-card__note-content p { color: var(--text); font-size: 14px; line-height: 1.4; margin: 0; white-space: pre-wrap; }
+.bookmark-card__note-row .ui-button--icon { margin: 0; }
+@media (max-width: 560px) {
+  .bookmarks-skeleton__video { flex-direction: column; gap: 10px; }
+  .bookmarks-skeleton__thumb { flex-basis: auto; width: 100%; }
+}
+@media (max-width: 480px) {
+  .bookmark-card__note-row { gap: 14px; grid-template-columns: 58px minmax(0, 1fr) auto; padding: 8px; }
+}
