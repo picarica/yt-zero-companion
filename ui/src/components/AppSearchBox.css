@@ -1,0 +1,18 @@
+.app-search-box { position: relative; }
+.app-search-box__results {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 35;
+  width: 100%;
+  max-height: min(380px, 60vh);
+  overflow-y: auto;
+  border: 1px solid var(--card-edge, var(--surface-3));
+  border-radius: 12px;
+  background: var(--card-overlay-bg);
+  backdrop-filter: var(--card-backdrop);
+  box-shadow: var(--card-gloss), 0 12px 30px #0005;
+  padding: 5px;
+}
+.app-search-box__option { width: 100%; text-align: left; border-radius: 8px; overflow-wrap: anywhere; }
+.app-search-box__option[aria-selected="true"] { background: var(--surface-3); }

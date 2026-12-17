@@ -1,0 +1,11 @@
+/* Global entry point: foundations only. Component and page styles are imported
+ * by their owners. The declared layer order keeps that ownership deterministic. */
+@layer reset, tokens, base, components, pages, utilities;
+
+@import "./styles/tokens.css" layer(tokens);
+@import "./styles/surfaces.css" layer(tokens);
+@import "./styles/reset.css" layer(reset);
+@import "./styles/typography.css" layer(base);
+@import "./styles/scrollbars.css" layer(base);
+@import "./styles/focus.css" layer(base);
+@import "./styles/utilities.css" layer(utilities);

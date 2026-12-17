@@ -1,0 +1,29 @@
+plugins {
+    id 'com.android.application' version '9.1.0'
+}
+
+android {
+    namespace = 'io.github.picarica.ytzero'
+    compileSdk = 36
+    defaultConfig {
+        applicationId = 'io.github.picarica.ytzero'
+        minSdk = 28
+        targetSdk = 36
+        versionCode = 9
+        versionName = '0.4.4'
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    sourceSets.main.assets.srcDir('../ui/dist')
+}
+
+def buildUi = tasks.register('buildUi', Exec) {
+    workingDir '../ui'
+    inputs.files('../ui/src', '../shared', '../ui/public', '../ui/index.html',
+        '../ui/vite.config.ts', '../ui/package.json', '../ui/bun.lock')
+    outputs.dir '../ui/dist'
+    commandLine 'bun', 'run', 'build:android'
+}
+tasks.named('preBuild').configure { dependsOn buildUi }

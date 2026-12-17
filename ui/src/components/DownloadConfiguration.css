@@ -1,0 +1,28 @@
+.dl-config { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.dl-config-managed { border: 0; display: flex; flex-direction: column; gap: 12px; margin: 0; min-width: 0; padding: 0; }
+.dl-config > .ui-settings-section,
+.dl-config-managed > .ui-settings-section { margin-bottom: 0; }
+.dl-config-admin-info { box-sizing: border-box; max-width: 980px; width: 100%; }
+.dl-config-managed:disabled { opacity: .68; }
+.dl-config-control-lock { border: 0; margin: 0; min-width: 0; padding: 0; }
+.dl-config-control-lock:disabled { opacity: .62; }
+.dl-config-setting-label { align-items: center; display: inline-flex; flex-wrap: wrap; gap: 7px; }
+.dl-schedule-days { display: flex; flex-wrap: wrap; gap: 7px; justify-content: flex-end; }
+.dl-schedule-times { align-items: center; display: flex; gap: 8px; }
+.dl-schedule-times .ui-input { width: 132px; }
+.dl-config-slider { align-items: center; display: flex; gap: 12px; min-width: min(360px, 100%); }
+.dl-config-slider .ui-slider { flex: 1; }
+.dl-config-slider .ui-input { width: 82px; }
+.dl-cookie-health { margin-bottom: 10px; width: fit-content; }
+.dl-cookie-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 9px; justify-content: flex-end; margin-top: 10px; }
+.dl-cookie-paste { display: flex; flex-direction: column; gap: 9px; }
+.dl-cookie-paste .ui-textarea { font-family: var(--font-mono); min-height: 150px; }
+.dl-cookie-paste .ui-button { align-self: flex-end; }
+.dl-ytdlp-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 9px; justify-content: flex-end; }
+@media (max-width: 600px) {
+  .dl-config-slider { min-width: 0; width: 100%; }
+  .dl-schedule-days { justify-content: flex-start; }
+  .dl-schedule-days .ui-chip { flex: 1 0 21%; }
+  .dl-schedule-times { width: 100%; }
+  .dl-schedule-times .ui-input { flex: 1; min-width: 0; width: auto; }
+}

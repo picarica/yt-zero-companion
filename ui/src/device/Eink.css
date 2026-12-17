@@ -1,0 +1,57 @@
+/* Override the profile's material without changing the saved server theme. */
+html.phone-eink {
+  color-scheme: light;
+  --bg: #fff;
+  --surface: #fff;
+  --surface-2: #eee;
+  --surface-3: #bbb;
+  --text: #000;
+  --text-2: #222;
+  --text-3: #444;
+  --accent: #000;
+  --live: #111;
+  --chip: #eee;
+  --chip-hover: #ddd;
+  --card-base: white;
+  --card-bg: white;
+  --card-inset: #eee;
+  --card-row: #eee;
+  --card-panel-bg: white;
+  --card-overlay-bg: white;
+  --overlay-base: white;
+  --card-edge: #777;
+  --card-shadow: inset 0 0 0 1px #777;
+  --card-fade: white;
+  --card-backdrop: none;
+  --card-clamp-mask: none;
+}
+.phone-eink *, .phone-eink *::before, .phone-eink *::after {
+  animation-duration: .001ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+  backdrop-filter: none !important;
+}
+.phone-eink .topbar, .phone-eink body.cinema .topbar.topbar--solid { background: white; border-bottom: 1px solid #777; }
+.phone-eink .device-tabs { border-top-color: black; }
+.phone-eink .device-tabs a.active { color: white; background: black; }
+.phone-eink .device-tabs i { background: currentColor; }
+.phone-eink :is(.ui-chip, .ui-tabs__tab, .ui-input, .ui-switch, .ui-checkbox__control, .ui-settings-nav__mobile-trigger) { outline: 1px solid #555; outline-offset: -1px; }
+.phone-eink .ui-switch:not(.ui-switch--checked) { background: #fff; }
+.phone-eink .ui-button--primary:hover { background: #222; }
+.phone-eink .ui-alert, .phone-eink .ui-alert .ui-button { color: black; background: #eee; border: 1px solid #444; }
+.phone-eink :is(.child-watching-collapsed, .child-watching-card, .child-watching-locked, .child-watching-collapse, .child-watching-list .child-request, .child-watching-list .child-request-history) { background: white; color: black; border: 1px solid #444; box-shadow: none; }
+.phone-eink :is(.dl-status, .video-comment__badge, .video-comment-thread__toggle, .dl-error, .device-player [role=alert], .watch-download-feedback--ready .watch-download-feedback-icon) { color: #000; font-weight: 700; }
+.phone-eink :is(.video-comment__timestamp, .video-comment__text a, .desc-link, .dl-phone, .device-server, .dl-phone-tools a) { text-decoration: underline; text-underline-offset: 3px; }
+.phone-eink :is(.thumb-dl-badge, .phone-badge, .duration-badge, .thumb-ta-badge) { background: #000; color: #fff; outline: 1px solid white; }
+.phone-eink .lp-sub-menu { background: white; border-color: black; box-shadow: none; }
+.phone-eink .lp-sub-menu-list-wrap { --ui-scroll-area-background: white; }
+.phone-eink .lp-controls { background: #000; background-clip: padding-box; border-top: 26px solid transparent; padding-top: 0; }
+.phone-eink .lp-buttons .lp-time { bottom: 100%; background: black; }
+.phone-eink .phone-settings .ui-slider::-webkit-slider-thumb { box-shadow: none; }
+.phone-eink .lp-root { --live: white; }
+.phone-eink .lp-root .lp-bar-track { height: 6px; background: #444; }
+.phone-eink .lp-bar-buffered { background: #888; }
+.phone-eink .lp-loading-bg { filter: none; transform: none; }
+.phone-eink :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
