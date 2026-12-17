@@ -3,7 +3,7 @@ import confetti from "canvas-confetti";
 import { emit, emitToast, subscribe } from "../events";
 import { scheduleSettingWrite } from "../settingsWriteQueue";
 import { flushProgressWrite, queueProgressWrite } from "../progressWriteQueue";
-import { completePlayback } from "../device/library";
+import { completePlayback, trackStream } from "../device/library";
 import { isIncognitoMode } from "../incognitoMode";
 import { enterPlayerFullscreen, exitPlayerFullscreen } from "../playerFullscreen";
 import { consumeSleepEnd, sleepTimer } from "../playerSleepTimer";
@@ -323,6 +323,9 @@ export function useWatchPageController(audioModeRequested: boolean = false) {
   }, []);
 
   const matchingVideo = video?.video_id === id ? video : null;
+  useEffect(() => {
+    if (matchingVideo && !isIncognitoMode()) return trackStream(matchingVideo);
+  }, [matchingVideo?.video_id]);
   const downloadStatus = matchingVideo?.download_status ?? null;
   // Which surface fills the player area. Children never get a choice: with
   // downloads_only they are locked to local files, otherwise plain YouTube.

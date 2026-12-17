@@ -80,14 +80,25 @@ export function refreshMirror(now = true) {
   if (owner && !leaving) send("account", { ...account(), now });
 }
 
+// Android can report a download-time snapshot after the stream has already saved progress.
+let stream: { id: string; uuid: string; base: Checkpoint } | undefined;
+
+export function trackStream(video: Video) {
+  const current = owner && { id: video.video_id, uuid: owner.uuid, base: checkpoint(video) };
+  if (current) stream = current;
+  return () => { if (stream === current) stream = undefined; };
+}
+
 export function mergeMirror(entries: Entry[], files: Entry[], uuid: string) {
   const byId = new Map(entries.map(e => [e.id, e]));
   for (const file of files) {
     const old = byId.get(file.id);
     if (old && (!old.native || old.bytes)) continue;
+    const active = stream?.uuid === uuid && stream.id === file.id ? stream.base : undefined;
+    const base = active && active.observedAt > file.base.observedAt ? active : file.base;
     byId.set(file.id, { ...file, key: old?.key ?? `${uuid}:${file.id}`, native: true,
       manual: file.manual || old?.manual, pending: old?.pending, conflict: old?.conflict,
-      base: old?.pending ? old.base : file.base });
+      base: old && (old.pending || old.base.observedAt > base.observedAt) ? old.base : base });
   }
   return [...byId.values()];
 }
@@ -154,6 +165,7 @@ export function setSession(next: Owner | null, connected: boolean, trustedClock 
   if (changed && owner && next) send("logout");
   owner = next;
   if (changed) {
+    stream = undefined;
     ++indexRequest;
     for (const pending of pendingRemovals.values()) pending.reject();
     pendingRemovals.clear();
@@ -329,8 +341,9 @@ export async function completePlayback(id: string) {
   if (!canWriteProgress(id, uuid)) return;
   const key = getEntry(id)?.key;
   await api.complete(id);
+  if (stream?.id === id && stream.uuid === uuid) stream.base = { ...stream.base, watched: true, observedAt: Date.now() };
   const entry = getEntry(id);
-  if (!entry || entry.key !== key || owner?.uuid !== uuid || entry.conflict) return;
+  if (!entry || (key && entry.key !== key) || owner?.uuid !== uuid || entry.conflict) return;
   update(entry.key, {
     base: { ...entry.base, watched: true, observedAt: Date.now() },
     pending: entry.pending && { ...entry.pending, watched: true },
@@ -339,13 +352,12 @@ export async function completePlayback(id: string) {
 
 // Mirror online playback on saved videos so a cold offline start has the last acknowledged position.
 export function onlineSample(id: string, position: number, duration: number, accepted: boolean) {
+  const now = Date.now();
+  if (accepted && stream?.id === id) stream.base = { ...stream.base, position, duration, observedAt: now };
   const entry = getEntry(id);
   if (!entry || entry.pending) return;
   if (!accepted) sample(entry.key, position, duration);
-  else {
-    const now = Date.now();
-    update(entry.key, { lastPlayedAt: now, base: { ...entry.base, position, duration, observedAt: now } });
-  }
+  else update(entry.key, { lastPlayedAt: now, base: { ...entry.base, position, duration, observedAt: now } });
 }
 
 async function findVisit(id: string, server: Checkpoint) {

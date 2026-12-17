@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import { canWriteProgress, completePlayback, forgetSession, getEntry, onlineSample, sample, setSession, syncLibrary, type Entry } from "./library";
+import { canWriteProgress, completePlayback, forgetSession, getEntry, mergeMirror, onlineSample, sample, setSession, syncLibrary, trackStream, type Entry } from "./library";
 import { shouldApplyServerPosition } from "./transport";
 import { rememberFeed, saveFeedPreferences, savedFeedPreferences } from "./feedSnapshot";
-import type { AppSettings } from "../api";
+import type { AppSettings, Video } from "../api";
 
 const realFetch = globalThis.fetch;
 const realStorage = globalThis.localStorage;
@@ -144,6 +144,23 @@ test("failed or previous-profile completions do not mark a copy watched", async 
   setSession(other, false);
   await completion;
   expect(getEntry("film")!.base.watched).toBe(false);
+});
+
+test("delayed Android discovery uses the active stream's newer watched checkpoint only for that session", async () => {
+  const { saved } = setup(5000);
+  await syncLibrary();
+  const file = { ...saved(), id: "late", native: true, base: { observedAt: 1, position: 11, duration: 65, watched: false } };
+  const stop = trackStream({ video_id: file.id, watched: 1, watch_position: 65, watch_duration: 65 } as Video);
+  onlineSample(file.id, 6.306, 65, true);
+  const [discovered] = mergeMirror([], [file], owner.uuid);
+  expect(discovered.base.watched).toBe(true);
+  expect(discovered.base.position).toBe(6.306);
+  const pending = { position: 19, duration: 65, watched: false, changedAt: 2000 };
+  const [queued] = mergeMirror([{ ...file, bytes: undefined, pending }], [file], owner.uuid);
+  expect(queued.base).toBe(file.base);
+  expect(queued.pending).toBe(pending);
+  stop();
+  expect(mergeMirror([], [file], owner.uuid)[0].base).toBe(file.base);
 });
 
 test("a genuine remote edit after stream completion still requires a choice", async () => {
