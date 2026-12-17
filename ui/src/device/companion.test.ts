@@ -5,12 +5,37 @@ import { canClean } from "./watchedCleanup";
 import { cleanupLabel, defaults, interfaceSizes, parsePreferences, syncIntervals } from "./preferences";
 import { phoneSearchEntries, phoneView } from "./settingsModel";
 import { filterSettingsSearchEntries } from "../components/settings/settingsSearchModel";
-import { releaseMedia } from "./transport";
+import { releaseMedia, watchSource } from "./transport";
 import { pictureAction, watchDestination, type Dock } from "./FloatingPlayer";
 
 const base = { observedAt: 100, position: 11, duration: 65, watched: false };
 const pending = { position: 15, duration: 65, changedAt: 200, watched: false };
 const file: Entry = { id: "v", title: "First", channel: "Channel", thumbnail: "", key: "old", base, bytes: 42, native: true };
+
+test("prefer phone checks Android first and picks up a copy that finishes during streaming", () => {
+  const queued = { ...file, bytes: undefined };
+  const loading = { localFirst: true, offline: false, indexed: false };
+  expect(watchSource("", undefined, loading)).toBe("checking");
+  expect(watchSource("", file, loading)).toBe("phone");
+  expect(watchSource("", queued, { ...loading, indexed: true })).toBe("server");
+  const [ready] = mergeMirror([queued], [file], "owner");
+  expect(watchSource("?t=11", ready, { ...loading, indexed: true, previous: "server" })).toBe("phone");
+  expect(watchSource("", undefined, { ...loading, previous: "server" })).toBe("server");
+});
+
+test("server overrides, watch rooms and opting out still allow offline fallback without switching back", () => {
+  const online = { localFirst: false, offline: false, indexed: true };
+  for (const [search, localFirst] of [["", false], ["?server", true], ["?room=abc", true]] as const) {
+    const options = { ...online, localFirst };
+    expect(watchSource(search, file, options)).toBe("server");
+    expect(watchSource(search, file, { ...options, previous: "server" })).toBe("server");
+    expect(watchSource(search, file, { ...options, offline: true, previous: "server" })).toBe("phone");
+    expect(watchSource(search, file, { ...options, previous: "phone" })).toBe("phone");
+  }
+  expect(watchSource("?phone", file, online)).toBe("phone");
+  expect(watchSource("", { ...file, pending }, online)).toBe("phone");
+  expect(watchSource("", undefined, { ...online, offline: true })).toBe("server");
+});
 
 test("importing Android transfers preserves the legacy file, progress and an unresolved conflict", () => {
   const legacy = { ...file, native: undefined, pending, conflict: { ...base, position: 1 } };
@@ -96,6 +121,7 @@ test("PiP expansion restores the current source after a handoff, unlike dismissa
   expect(pictureAction(pinned, { ...event, status: "expand" })).toBe("restore");
   expect(watchDestination(pinned)).toEqual({ pathname: picture.route.pathname, hash: "#chapter", search: "t=10&phone=" });
   expect(watchDestination(picture).search).toBe("server=&t=10");
+  expect(watchDestination({ ...picture, route: { ...picture.route, search: "?t=10" } }).search).toBe("t=10");
 });
 
 test("phone search routes every preference to a valid category, not a server view", () => {

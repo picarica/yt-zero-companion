@@ -41,7 +41,7 @@ let clockVerified = false;
 let lastRefresh = 0;
 let syncing = Promise.resolve();
 const removing = new Set<string>();
-const emptyMirror = { count: 0, lastSync: 0, error: "", restricted: false, transfers: {} as Record<string, string> };
+const emptyMirror = { indexed: false, count: 0, lastSync: 0, error: "", restricted: false, transfers: {} as Record<string, string> };
 let mirror = emptyMirror;
 let indexRequest = 0;
 const pendingRemovals = new Map<string, { resolve: () => void; reject: () => void }>();
@@ -50,6 +50,7 @@ const subscribers = new Set<() => void>();
 const subscribe = (fn: () => void) => { subscribers.add(fn); return () => { subscribers.delete(fn); }; };
 export const useLibrary = () => useSyncExternalStore(subscribe, () => items);
 export const useMirror = () => useSyncExternalStore(subscribe, () => mirror);
+export const usePhoneIndexReady = () => useSyncExternalStore(subscribe, () => mirror.indexed);
 export const getEntry = (id: string) => items.find(entry => entry.id === id);
 export const useEntry = (id: string) => useSyncExternalStore(subscribe, () => getEntry(id));
 export const currentOwner = () => owner;
@@ -100,12 +101,12 @@ async function loadMirror(uuid: string) {
     if (!response.ok) throw new Error();
     const { files, count, lastSync, error } = await response.json() as typeof emptyMirror & { files: Entry[] };
     if (owner?.uuid !== uuid || request !== indexRequest || url !== mediaUrl("index")) return;
-    mirror = { ...mirror, count, lastSync, error };
+    mirror = { ...mirror, indexed: true, count, lastSync, error };
     const merged = mergeMirror(items, files.filter(f => !pendingRemovals.has(f.id)), uuid);
     publish(merged, merged.length !== items.length || merged.some((e, i) => items[i] !== e));
   } catch {
     if (owner?.uuid === uuid && request === indexRequest) {
-      mirror = { ...mirror, error: "Could not read the phone library." };
+      mirror = { ...mirror, indexed: true, error: "Could not read the phone library." };
       publish(items, false);
     }
   }
@@ -320,6 +321,20 @@ export function sample(key: string, position: number, duration: number, watched 
   const pending = { position: Math.min(position, duration), duration, changedAt: Date.now(),
     watched: watched || entry.base.watched || !!entry.pending?.watched };
   update(key, { pending, visit: first || entry.visit, syncError: undefined });
+}
+
+// /complete and /progress acknowledge different fields and can finish in either order.
+export async function completePlayback(id: string) {
+  const uuid = owner?.uuid;
+  if (!canWriteProgress(id, uuid)) return;
+  const key = getEntry(id)?.key;
+  await api.complete(id);
+  const entry = getEntry(id);
+  if (!entry || entry.key !== key || owner?.uuid !== uuid || entry.conflict) return;
+  update(entry.key, {
+    base: { ...entry.base, watched: true, observedAt: Date.now() },
+    pending: entry.pending && { ...entry.pending, watched: true },
+  });
 }
 
 // Mirror online playback on saved videos so a cold offline start has the last acknowledged position.

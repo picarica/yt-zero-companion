@@ -17,7 +17,8 @@ export function pictureAction(dock: Dock, message: { type: string; token?: strin
 export function watchDestination({ route, local }: Dock) {
   const query = new URLSearchParams(route.search);
   query.delete(local ? "server" : "phone");
-  query.set(local ? "phone" : "server", "");
+  // Expanding a stream while a copy is still downloading isn't a server override.
+  if (local) query.set("phone", "");
   return { pathname: route.pathname, search: query.toString(), hash: route.hash };
 }
 

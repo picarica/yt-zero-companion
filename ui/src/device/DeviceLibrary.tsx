@@ -9,7 +9,7 @@ import { activeSponsorSkip, savedSponsorSegments } from "../sponsorblock";
 import { savedChapters, type Summary } from "./offlineCatalog";
 import { SavedRelated } from "./OfflineFeed";
 import { useArtwork } from "./useArtwork";
-import type { Handoff } from "./transport";
+import { isInitialSeek, shouldApplyServerPosition, type Handoff } from "./transport";
 import WatchSponsorPanel from "../components/watch/WatchSponsorPanel";
 import WatchPlayerModeToggle from "../components/watch/WatchPlayerModeToggle";
 import WatchSpeedMenu from "../components/watch/WatchSpeedMenu";
@@ -234,19 +234,20 @@ export function DevicePlayer({ entry, offline, handoff }: { entry: Entry; offlin
   const position = useRef(resume.position);
   const player = useRef<LocalPlayerHandle>(null);
   const first = useRef(true);
+  const handoffStart = useRef(handoff?.start);
   const last = useRef(0);
   const key = entry.key;
   useLayoutEffect(() => {
     if (isIncognitoMode()) return;
     if (entry.conflict && !offline) player.current?.pauseVideo();
-    // Offline, a changed baseline is a late stream acknowledgment, not a new remote selection.
-    if (!offline && !entry.pending && position.current !== entry.base.position) {
+    if (!offline && shouldApplyServerPosition(entry, position.current)) {
       first.current = true;
+      handoffStart.current = undefined;
       player.current?.pauseVideo();
       player.current?.seekTo(entry.base.position ?? 0);
     }
     position.current = resume.position;
-  }, [entry.base, entry.conflict, entry.pending, offline, resume.position]);
+  }, [entry, offline, resume.position]);
   useEffect(() => {
     let active = true;
     let url: string | undefined;
@@ -271,7 +272,7 @@ export function DevicePlayer({ entry, offline, handoff }: { entry: Entry; offlin
       }
     }
     if (isIncognitoMode() || (!force && Date.now() - last.current < 1000) || !video.duration || video.seeking) return;
-    if (first.current && video.paused && !video.ended && (!seek || Math.abs(video.currentTime - (position.current ?? 0)) < 0.01)) return;
+    if (first.current && video.paused && !video.ended && (!seek || isInitialSeek(video.currentTime, handoffStart.current, position.current))) return;
     last.current = Date.now();
     const watched = video.ended || (!video.paused && reachedWatchThreshold(video.currentTime, video.duration));
     sample(key, video.currentTime, video.duration, watched, first.current);
@@ -306,7 +307,7 @@ export function DevicePlayer({ entry, offline, handoff }: { entry: Entry; offlin
       onSeekedCapture={e => save(e.target as HTMLMediaElement, true, true)} onEndedCapture={e => save(e.target as HTMLMediaElement, true)}>
       {source && <Suspense fallback={null}>{mode.audio ?
         <AudioModePlayer {...common} ref={player} progressiveSrc={source} retryRemoteSource={false} videoId={entry.id} /> :
-        <LocalPlayer {...common} ref={player} fullscreenRef={screen} src={source} poster={artwork} chapters={chapters} sbSegments={skips}
+        <LocalPlayer {...common} ref={player} fullscreenRef={screen} src={source} exactStart={!!handoff} poster={artwork} chapters={chapters} sbSegments={skips}
           videoId={subtitleCatalog.available.length ? entry.id : undefined} subtitleCatalog={subtitleCatalog}
           ccDefaultOn={captions.defaultOn} ccDefaultLang={captions.language} preferredSubtitleLanguages={[captions.language]}
           subtitleStyle={{ size: Number(settings?.player_sub_size) || 19, color: settings?.player_sub_color || "#ffffff", bg: Number(settings?.player_sub_bg ?? 75) }}
@@ -316,7 +317,7 @@ export function DevicePlayer({ entry, offline, handoff }: { entry: Entry; offlin
     </div></div></div>
     {error && <p role="alert">{error}</p>}
     <div className="watch-title-row"><h1 className="watch-title">{title}</h1>
-      <span className="watch-local-source-icon" aria-label="Saved on phone"><Smartphone size={16} /></span>
+      <span className="watch-local-source-icon"><Smartphone size={16} aria-hidden="true" /> Phone</span>
     </div>
     <div className="watch-row">
       <div className="watch-channel"><VideoCreators creators={creators} linkChannels={!!channelId} /></div>

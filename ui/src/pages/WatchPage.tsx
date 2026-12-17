@@ -513,11 +513,7 @@ export default function WatchPage() {
           <div className="watch-title-row">
             <h1 className="watch-title">{video?.title ?? pendingVideoInfo?.title}</h1>
             {playerKind === "local" && !audioActive && (
-              <Tooltip text={t("watchLocalPlaybackTooltip")} pos="top" className="watch-local-source-tooltip">
-                <span className="watch-local-source-icon" aria-label={t("watchLocalPlaybackTooltip")} tabIndex={0}>
-                  <HardDrive size={15} aria-hidden="true" />
-                </span>
-              </Tooltip>
+              <span className="watch-local-source-icon"><HardDrive size={15} aria-hidden="true" /> Server</span>
             )}
             {canPlayNextVideo && !upNextVideo && (
               <Tooltip text={t("nextVideo")} pos="top">

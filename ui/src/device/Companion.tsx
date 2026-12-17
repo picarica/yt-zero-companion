@@ -7,8 +7,8 @@ import { invalidatePageGets } from "../apiHttp";
 import { subscribe } from "../events";
 import AppBootstrap from "../app-shell/AppBootstrap";
 import { Button, Input } from "../components/ui";
-import { currentOwner, forgetSession, getEntry, refreshMirror, savedOwner, setSession, useEntry, useLibrary } from "./library";
-import { playbackHandoff, type Handoff } from "./transport";
+import { currentOwner, forgetSession, refreshMirror, savedOwner, setSession, useEntry, useLibrary, usePhoneIndexReady } from "./library";
+import { playbackHandoff, watchSource, type Handoff, type WatchSource } from "./transport";
 import { destinations, parsePreferences, usePreferences, type Tab } from "./preferences";
 import { listen, send } from "./native";
 import { subscribeServerEvent } from "../serverEvents";
@@ -81,7 +81,7 @@ function ConnectedApp() {
   const [mode, setMode] = useState<Mode>("loading");
   const [checking, setChecking] = useState(false);
   const here = useLocation();
-  const { pathname, search, key } = here;
+  const { pathname, key } = here;
   const prefs = usePreferences();
   const [retry, setRetry] = useState(0);
   const checkNow = useCallback(() => setRetry(n => n + 1), []);
@@ -89,20 +89,41 @@ function ConnectedApp() {
   const [floating, setFloating] = useState<Dock>();
   const owner = currentOwner()?.uuid;
   const saved = useEntry(watching ?? floating?.id ?? "");
+  const indexed = usePhoneIndexReady();
   const picture = floating && floating.owner === owner && (!watching || key === floating.route.key) &&
-    !pathname.startsWith("/shorts") && (floating.local ? saved?.bytes : mode === "online") ? floating : undefined;
+    !pathname.startsWith("/shorts") && (saved?.bytes || (!floating.local && mode === "online")) ? floating : undefined;
   const dock = picture?.pinned ? picture : undefined;
   useLayoutEffect(() => { if (!picture && floating) setFloating(undefined); }, [picture, floating]);
   usePicture(picture, setFloating);
-  const [handoff, setHandoff] = useState<{ entry: string; mode: Handoff }>();
-  useLayoutEffect(() => { setHandoff(undefined); }, [key]);
-  const [route, setRoute] = useState({ key: "", local: false });
-  const params = new URLSearchParams(search);
-  const local = dock ? dock.local : !!watching && !!saved?.bytes && (mode === "offline" || (key === route.key ? route.local :
-    !!saved.pending || params.has("phone") || (prefs.localFirst && !params.has("room") && !params.has("server"))));
+  const watch = picture?.route ?? (watching ? here : undefined);
+  const [route, setRoute] = useState<{ key: string; owner?: string; source: WatchSource; handoff?: Handoff }>();
+  const current = watch && route?.key === watch.key && route.owner === owner ? route : undefined;
+  const next = watch && watchSource(watch.search, saved, {
+    localFirst: prefs.localFirst, offline: mode === "offline", indexed: indexed || !owner, previous: current?.source,
+  });
+  // Keep the outgoing player mounted until the layout effect has sampled it.
+  const switching = current?.source === "server" && next === "phone";
+  const local = next === "phone" && !switching;
   useLayoutEffect(() => {
-    if (mode !== "loading" && (key !== route.key || local !== route.local)) setRoute({ key, local });
-  }, [key, mode, local, route]);
+    if (!watch || !next || mode === "loading" || mode === "login") {
+      setRoute(undefined);
+      return;
+    }
+    if (next === "checking") {
+      // A missing Android bridge must not block streaming indefinitely.
+      const timer = setTimeout(() => setRoute({ key: watch.key, owner, source: "server" }), 2000);
+      return () => clearTimeout(timer);
+    }
+    if (current?.source === next) return;
+    let handoff: Handoff | undefined;
+    if (switching && saved) {
+      const wrap = document.querySelector<HTMLElement>(".watch-player[data-server-video]");
+      const media = wrap?.querySelector<HTMLMediaElement>(".lp-video, .audio-mode-media");
+      if (media && wrap?.dataset.serverVideo === saved.id && !saved.conflict) handoff = playbackHandoff(media);
+      if (picture) setFloating({ ...picture, local: true });
+    }
+    setRoute({ key: watch.key, owner, source: next, handoff });
+  }, [watch, owner, mode, current, next, switching, saved, picture]);
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.style.setProperty("--phone-scale", String(prefs.size / 100));
@@ -135,18 +156,6 @@ function ConnectedApp() {
     };
     const offline = () => {
       running?.abort();
-      // Capture before the route swaps players, not from the last throttled progress write.
-      const wrap = document.querySelector<HTMLElement>(".watch-player[data-server-video]");
-      const media = wrap?.querySelector<HTMLMediaElement>(".lp-video, .audio-mode-media");
-      const entry = getEntry(wrap?.dataset.serverVideo ?? "");
-      const floatingVideo = !!wrap?.closest(".phone-dock");
-      if (media && entry?.bytes && !entry.pending && !entry.conflict && (floatingVideo || location.pathname.split("/")[2] === entry.id)) {
-        const mode = playbackHandoff(media);
-        if (mode) {
-          setHandoff({ entry: entry.key, mode });
-          if (floatingVideo) setFloating(current => current?.id === entry.id ? { ...current, local: true } : current);
-        }
-      }
       setSession(savedOwner(), false);
       change("offline");
     };
@@ -208,7 +217,8 @@ function ConnectedApp() {
 
   if (mode === "loading") return <AppBootstrap />;
   if (mode === "login") return <App />;
-  const offline = mode === "offline";
+  if (next === "checking") return <AppBootstrap />;
+  const offline = mode === "offline" && !switching;
   if (pathname === "/device") return <Navigate to="/downloads?filter=phone" replace />;
   if (pathname === "/companion" && !currentOwner()) return <Navigate to="/downloads" replace />;
   const page = offlinePage(pathname);
@@ -218,7 +228,7 @@ function ConnectedApp() {
     setFloating({ route: here, id: watching, owner, local, token: crypto.randomUUID(), pinned: false });
   };
   return <FloatingPlayer.Provider value={{ dock, enterPip }}>
-    {local && saved && <WatchSurface><DevicePlayer key={saved.key} entry={saved} offline={offline} handoff={handoff?.entry === saved.key ? handoff.mode : undefined} /></WatchSurface>}
+    {local && saved && <WatchSurface><DevicePlayer key={saved.key} entry={saved} offline={offline} handoff={current?.handoff} /></WatchSurface>}
     {local && watching ? null : offline && currentOwner() && (page === "/companion" || page === "/settings") ?
         <main className="content"><Suspense fallback={<AppBootstrap />}><CompanionSettings offline /></Suspense></main> :
       !offline ? <App /> : !currentOwner() || page === "/downloads" ? <DeviceLibrary retry={checkNow} checking={checking} /> :

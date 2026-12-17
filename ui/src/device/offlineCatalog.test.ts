@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { offlineEntries, offlinePage, savedChapters, savedFeedRows, savedVideo, type Catalog, type Summary } from "./offlineCatalog";
 import { feedLayout, feedOptions, type FeedOptions } from "../pages/feedLayout";
 import { destinations, type Tab } from "./preferences";
-import { playbackHandoff, playbackOwner } from "./transport";
+import { isInitialSeek, playbackHandoff, playbackOwner } from "./transport";
 import type { Entry } from "./library";
 import { activeSponsorSkip, savedSponsorSegments } from "../sponsorblock";
 import type { SponsorSegment } from "../api";
@@ -11,6 +11,13 @@ const file: Entry = { id: "old", title: "Legacy copy", channel: "Science", chann
   base: { observedAt: 1, position: 15, duration: 30, watched: false } };
 const items = [file, { ...file, native: true, id: "saving", bytes: undefined }, { ...file, native: true, id: "new", channelId: "n", base: { ...file.base, position: null } }];
 const catalog: Catalog = { new: { title: "New video", published_at: "2026-03-15 01:02:03", status: "queued", liked: 1 } };
+
+test("the paused handoff seek is not an edit, even when the stream acknowledged the full duration", () => {
+  expect(isInitialSeek(60.726, 60.726, 65)).toBe(true);
+  expect(isInitialSeek(19, 60.726, 65)).toBe(false);
+  expect(isInitialSeek(65, 60.726, 65)).toBe(false);
+  expect(isInitialSeek(19, undefined, 19)).toBe(true);
+});
 
 test("all configured tabs keep their routes offline, including Feed, plus local channel and playlist pages", () => {
   for (const tab of Object.keys(destinations) as Tab[]) expect(offlinePage(tab)).toBe(tab);
@@ -129,11 +136,18 @@ test("an overlapping player is stopped before its replacement and stale unmount 
   expect(stopped).toEqual(["video", "audio"]);
 });
 
-test("switching to a phone copy uses the live position and preserves paused audio, not an ended or stale player", () => {
+test("switching to a phone copy uses the live position and preserves paused audio, not a stale player", () => {
   const media = { isConnected: true, readyState: 4, tagName: "VIDEO", duration: 65, currentTime: 16.25, paused: false } as HTMLMediaElement;
   expect(playbackHandoff(media)).toEqual({ start: 16.25, audio: false, autoplay: true });
   expect(playbackHandoff({ ...media, tagName: "AUDIO", paused: true })).toEqual({ start: 16.25, audio: true, autoplay: false });
-  for (const patch of [{ isConnected: false }, { ended: true }, { readyState: 0 }, { duration: Infinity }, { currentTime: NaN }]) {
+  for (const patch of [{ isConnected: false }, { readyState: 0 }, { duration: Infinity }, { currentTime: NaN }, { currentTime: 66 }]) {
     expect(playbackHandoff({ ...media, ...patch })).toBe(undefined);
   }
+});
+
+test("a connection change at the end of a stream must not autoplay the phone copy again", () => {
+  const media = { isConnected: true, readyState: 4, tagName: "VIDEO", duration: 65, currentTime: 65, ended: true } as HTMLMediaElement;
+  expect(playbackHandoff(media)).toEqual({ start: 0, audio: false, autoplay: false });
+  expect(playbackHandoff({ ...media, ended: false, currentTime: 64.8, paused: true }))
+    .toEqual({ start: 64.8, audio: false, autoplay: false });
 });

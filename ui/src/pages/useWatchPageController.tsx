@@ -3,6 +3,7 @@ import confetti from "canvas-confetti";
 import { emit, emitToast, subscribe } from "../events";
 import { scheduleSettingWrite } from "../settingsWriteQueue";
 import { flushProgressWrite, queueProgressWrite } from "../progressWriteQueue";
+import { completePlayback } from "../device/library";
 import { isIncognitoMode } from "../incognitoMode";
 import { enterPlayerFullscreen, exitPlayerFullscreen } from "../playerFullscreen";
 import { consumeSleepEnd, sleepTimer } from "../playerSleepTimer";
@@ -774,7 +775,7 @@ export function useWatchPageController(audioModeRequested: boolean = false) {
     if (!id) return;
     if (endedHandledRef.current === id) return;
     endedHandledRef.current = id;
-    if (!isIncognitoMode()) api.complete(id).catch(() => {});
+    if (!isIncognitoMode()) completePlayback(id).catch(() => {});
     // The embed iframe stays across an advance, so its fullscreen survives one. Anything
     // else ends here or shows page UI that a fullscreen iframe would cover.
     const leaveEmbedFullscreen = () => {
@@ -982,7 +983,7 @@ export function useWatchPageController(audioModeRequested: boolean = false) {
             archivedRef.current = true;
             queueProgressWrite(activeVideoId, playerDuration, playerDuration);
             flushProgressWrite(activeVideoId);
-            api.complete(activeVideoId).catch(() => {});
+            completePlayback(activeVideoId).catch(() => {});
             if (!keepWatchedInFeedRef.current) api.archiveVideo(activeVideoId).catch(() => {});
           }
         }

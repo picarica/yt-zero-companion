@@ -267,20 +267,15 @@
   margin: 14px 0 10px;
 }
 .watch-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 19px; font-weight: 700; line-height: 1.35; letter-spacing: -0.2px; }
-.watch-local-source-tooltip { margin-right: 8px; }
 .watch-next-video { color: var(--text-2); }
 .watch-local-source-icon {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
+  gap: 4px;
+  font-size: 13px;
   color: var(--text-2);
-  cursor: help;
-  opacity: .72;
-  transition: color 140ms ease, opacity 140ms ease;
 }
-.watch-local-source-icon:hover,
-.watch-local-source-icon:focus-visible { color: var(--text); opacity: 1; }
-.watch-local-source-icon:focus-visible { border-radius: 4px; outline: 2px solid var(--accent); outline-offset: 3px; }
 .watch-row {
   display: flex;
   container-type: inline-size;

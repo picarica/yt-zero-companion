@@ -84,6 +84,7 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
   compatibilitySrc?: string;
   poster?: string;
   startSeconds?: number;
+  exactStart?: boolean;
   playbackRate?: number;
   autoplay?: boolean;
   /** Locks viewer-initiated play, pause, seek, and speed changes while still
@@ -138,6 +139,7 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
   compatibilitySrc,
   poster,
   startSeconds = 0,
+  exactStart = false,
   playbackRate = 1,
   autoplay = true,
   transportLocked = false,
@@ -457,7 +459,8 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
     if (!v) return;
     setDuration(Number.isFinite(v.duration) ? v.duration : 0);
     const initialPosition = compatibility?.position ?? startSeconds;
-    if (!hls && initialPosition > 0 && initialPosition < v.duration - 5) v.currentTime = initialPosition;
+    // The near-end restart rule is for reopening a video, not switching sources mid-playback.
+    if (!hls && initialPosition > 0 && initialPosition < v.duration - (exactStart ? 0 : 5)) v.currentTime = initialPosition;
     setCurrentTime(v.currentTime);
     v.playbackRate = playbackRate;
     enforceLocalPlayerVolume(v, mediaVolume);
@@ -961,8 +964,9 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
           onEnded?.();
         }}
         onError={(event) => {
-          if (hls) return;
-          const code = event.currentTarget.error?.code;
+          // A queued error from before the source was attached isn't a failure of the current file.
+          if (hls || !event.currentTarget.error) return;
+          const code = event.currentTarget.error.code;
           if (compatibilitySrc && playbackSrc !== compatibilitySrc && (code === 3 || code === 4)) {
             setIncompatibleSource({ src, position: currentTime > 0 ? currentTime : startSeconds, playing });
             setBuffering(true);

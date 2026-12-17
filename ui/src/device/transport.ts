@@ -1,6 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { listen, send } from "./native";
+import type { Entry } from "./library";
 import { preferences, subscribePreferences } from "./preferences";
+
+export type WatchSource = "checking" | "server" | "phone";
+
+export function watchSource(search: string, saved: Entry | undefined, { localFirst, offline, indexed, previous }: {
+  localFirst: boolean; offline: boolean; indexed: boolean; previous?: WatchSource;
+}): WatchSource {
+  const params = new URLSearchParams(search);
+  const prefer = offline || params.has("phone") || (localFirst && !params.has("server") && !params.has("room"));
+  if (!saved?.bytes) return prefer && !indexed && previous !== "server" ? "checking" : "server";
+  // Keep a phone session through reconnects, but never pin a stream over a newly finished copy.
+  if (prefer || previous === "phone" || (saved.pending && previous !== "server")) return "phone";
+  return "server";
+}
+
+export function shouldApplyServerPosition(entry: Entry, position: number | null) {
+  // lastPlayedAt marks our own acknowledged progress, including a stream's final write during handoff.
+  return !entry.pending && entry.lastPlayedAt == null && entry.base.position !== position;
+}
 
 // A late play/ready event from a retiring player must never reclaim the session.
 export function playbackOwner() {
@@ -14,11 +33,19 @@ export function playbackOwner() {
 const claimPlayback = playbackOwner();
 
 export function playbackHandoff(media: HTMLMediaElement) {
-  if (!media.isConnected || media.ended || media.readyState < 1 || !Number.isFinite(media.duration) ||
-      !Number.isFinite(media.currentTime) || media.currentTime < 0 || media.currentTime >= media.duration) return;
-  return { audio: media.tagName === "AUDIO", start: media.currentTime, autoplay: !media.paused };
+  if (!media.isConnected || media.readyState < 1 || !Number.isFinite(media.duration) || media.duration <= 0 ||
+      !Number.isFinite(media.currentTime) || media.currentTime < 0 || media.currentTime > media.duration) return;
+  const audio = media.tagName === "AUDIO";
+  // No handoff means a fresh autoplay, which would replay a finished stream on disconnect.
+  if (media.ended || media.currentTime === media.duration) return { audio, start: 0, autoplay: false };
+  return { audio, start: media.currentTime, autoplay: !media.paused };
 }
 export type Handoff = NonNullable<ReturnType<typeof playbackHandoff>>;
+
+// A paused handoff seeks to the actual frame, not necessarily the server's saved position.
+export function isInitialSeek(time: number, handoffStart: number | undefined, position: number | null) {
+  return Math.abs(time - (handoffStart ?? position ?? 0)) < 0.01;
+}
 
 export function releaseMedia(media: HTMLMediaElement) {
   media.pause();

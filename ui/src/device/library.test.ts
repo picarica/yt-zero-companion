@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { canWriteProgress, forgetSession, getEntry, setSession, syncLibrary, type Entry } from "./library";
+import { canWriteProgress, completePlayback, forgetSession, getEntry, onlineSample, sample, setSession, syncLibrary, type Entry } from "./library";
+import { shouldApplyServerPosition } from "./transport";
 import { rememberFeed, saveFeedPreferences, savedFeedPreferences } from "./feedSnapshot";
 import type { AppSettings } from "../api";
 
@@ -21,7 +22,7 @@ function setup(visit: number, clockVerified = true) {
   Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
     getItem: (k: string) => data.get(k), setItem: (k: string, v: string) => data.set(k, v), removeItem: (k: string) => data.delete(k),
   } });
-  const video = { video_id: "film", watch_position: 8, watch_duration: 65 };
+  const video = { video_id: "film", watch_position: 8, watch_duration: 65, watched: 0 };
   const writes: string[] = [];
   const reads: RequestInit[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
@@ -29,6 +30,7 @@ function setup(visit: number, clockVerified = true) {
     if (init.method) {
       writes.push(path);
       if (path.endsWith("/progress")) video.watch_position = JSON.parse(String(init.body)).position;
+      if (path.endsWith("/complete")) video.watched = 1;
       return Response.json({ ok: true });
     }
     reads.push(init);
@@ -83,6 +85,79 @@ test("a verified newer offline sample syncs once, including a history visit", as
   expect(saved().lastPlayedAt).toBe(9000);
   await syncLibrary(true);
   expect(saved().lastPlayedAt).toBe(9000);
+});
+
+test("a late stream acknowledgment cannot pause or rewind phone playback, but a new server seek can", async () => {
+  const { video } = setup(5000);
+  await syncLibrary();
+  onlineSample("film", 38, 65, true);
+  expect(shouldApplyServerPosition(getEntry("film")!, 39)).toBe(false);
+  video.watch_position = 18;
+  await syncLibrary(true);
+  expect(shouldApplyServerPosition(getEntry("film")!, 38)).toBe(true);
+});
+
+test("stream completion and position acknowledgments can arrive in either order before an offline rewind", async () => {
+  const { video, writes, saved } = setup(5000);
+  await syncLibrary();
+  const completion = completePlayback("film");
+  onlineSample("film", 65, 65, true);
+  await completion;
+  expect(saved().base.watched).toBe(true);
+  expect(saved().base.position).toBe(65);
+  onlineSample("film", 60.726, 65, true);
+  video.watch_position = 60.726;
+  setSession(owner, false);
+  sample("file", 19, 65);
+  expect(saved().pending?.watched).toBe(true);
+  writes.length = 0;
+  setSession(owner, true);
+  await syncLibrary();
+  expect(saved().conflict).toBe(undefined);
+  expect(saved().pending).toBe(undefined);
+  expect(video.watch_position).toBe(19);
+  expect(writes).toEqual(["/api/videos/film/progress"]);
+});
+
+test("a delayed completion marks a new phone sample watched without replacing its position", async () => {
+  const { saved } = setup(5000);
+  await syncLibrary();
+  const completion = completePlayback("film");
+  sample("file", 19, 65);
+  await completion;
+  expect(saved().base.position).toBe(39);
+  expect(saved().pending?.position).toBe(19);
+  expect(saved().pending?.watched).toBe(true);
+});
+
+test("failed or previous-profile completions do not mark a copy watched", async () => {
+  const { saved } = setup(5000);
+  await syncLibrary();
+  const fetch = globalThis.fetch;
+  globalThis.fetch = (async () => Response.json({ error: "offline" }, { status: 503 })) as typeof fetch;
+  expect(await completePlayback("film").then(() => false, () => true)).toBe(true);
+  expect(saved().base.watched).toBe(false);
+  globalThis.fetch = fetch;
+  const completion = completePlayback("film");
+  const other = { ...owner, id: 2, uuid: "profile-b" };
+  localStorage.setItem(`companion:library:${other.uuid}`, JSON.stringify([saved()]));
+  setSession(other, false);
+  await completion;
+  expect(getEntry("film")!.base.watched).toBe(false);
+});
+
+test("a genuine remote edit after stream completion still requires a choice", async () => {
+  const { video, writes, saved } = setup(5000);
+  await syncLibrary();
+  onlineSample("film", 65, 65, true);
+  await completePlayback("film");
+  sample("file", 60.614, 65);
+  video.watch_position = 62;
+  writes.length = 0;
+  await syncLibrary();
+  expect(saved().conflict?.position).toBe(62);
+  expect(saved().pending?.position).toBe(60.614);
+  expect(writes).toEqual([]);
 });
 
 test("a newer server rewind replaces a pending sample without a write", async () => {
