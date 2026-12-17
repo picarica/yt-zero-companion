@@ -1,29 +1,25 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import "./FeedPage.css";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { emit, subscribe } from "../events";
-import { Link } from "react-router-dom";
-import { ArrowRight, Clock, Eye, Inbox, Plus, RefreshCw, Upload } from "lucide-react";
-import { api, type Bucket, type Channel, type Tag, type Video } from "../api";
+import { ArrowRight, Inbox, Plus, Upload } from "lucide-react";
+import { api, type Tag, type Video } from "../api";
 import { useI18n } from "../i18n";
 import { useDocumentTitle } from "../useDocumentTitle";
-import { img } from "../img";
 import ChildTimeRequestBanner from "../components/ChildTimeRequestBanner";
 import ChildDownloadRequestBanner from "../components/ChildDownloadRequestBanner";
 import EmptyArt from "../components/illustrations/EmptyArt";
-import TagFilterBar from "../components/TagFilterBar";
+import { currentOwner } from "../device/library";
+import { rememberFeed } from "../device/feedSnapshot";
+import { FeedToolbar, useFeedFilters } from "./FeedToolbar";
 import VideoCard from "../components/VideoCard";
 import { keepsCard, videoAfterFeedback, WATCHED_FEEDBACK, type CardFeedback } from "../videoCardKeep";
 import { VideoGridSkeleton } from "../components/LoadingState";
-import { GRID_SIZES, persistGridSize, readGridSize, type GridSize } from "../gridSize";
-import { Button, ButtonLink, Divider, EmptyState, IconButton, RevealRegion } from "../components/ui";
-import { parseAppTimestamp } from "../dateTime";
+import { readGridSize } from "../gridSize";
+import { Button, ButtonLink, EmptyState } from "../components/ui";
 import type { PlaybackQueueContext, PlayVideo } from "../playbackQueue";
 import { filterChannelsByTags } from "./feedChannelFilter";
 import { feedVideosAfterFeedback, shelfVideosAfterFeedback } from "./feedCardFeedback";
-import { groupFeedByDay } from "./feedDayGroups";
-import type { ScheduledProgressPlacement } from "../../../shared/scheduledProgressPlacement";
-
-type AvatarChannel = Channel & { watch_count?: number; is_live?: number };
+import { FeedChannels, FeedSections, type AvatarChannel } from "./FeedSections";
+import type { FeedOptions } from "./feedLayout";
 
 /**
  * Last Scheduled and Continue watching shelves seen in this app session. Returning to the feed
@@ -31,13 +27,6 @@ type AvatarChannel = Channel & { watch_count?: number; is_live?: number };
  * the app, so the cache never carries one profile's shelves into another.
  */
 const shelfCache: { queued: Video[] | null; inProgress: Video[] | null } = { queued: null, inProgress: null };
-type FeedSort = "published" | "arrival";
-
-const FEED_WEEKDAY_KEYS = [
-  "feedDayWeekday0", "feedDayWeekday1", "feedDayWeekday2", "feedDayWeekday3",
-  "feedDayWeekday4", "feedDayWeekday5", "feedDayWeekday6",
-] as const;
-const FEED_DAY_KEYS = { today: "feedDayToday", yesterday: "feedDayYesterday", beforeYesterday: "feedDayBeforeYesterday", earlier: "feedDayEarlier" } as const;
 
 function FeedOnboarding() {
   const { t } = useI18n();
@@ -65,17 +54,18 @@ function FeedOnboarding() {
 }
 
 function ChannelAvatarRow({ selectedTags }: { selectedTags: number[] }) {
-  const { t } = useI18n();
   const [channels, setChannels] = useState<AvatarChannel[]>([]);
-  const scroll = useHScroll();
 
   useEffect(() => {
     let active = true;
     const loadChannels = async () => {
+      const uuid = currentOwner()?.uuid;
       const next = selectedTags.length === 0
         ? (await api.topChannels()).channels
         : filterChannelsByTags((await api.channels()).channels, selectedTags);
-      if (active) setChannels(next);
+      if (!active) return;
+      setChannels(next);
+      if (uuid && uuid === currentOwner()?.uuid && !selectedTags.length) rememberFeed(uuid, { channels: next.map(c => c.channel_id) });
     };
     void loadChannels().catch(() => {});
     const unsubscribe = subscribe("channels-changed", () => { void loadChannels().catch(() => {}); });
@@ -85,80 +75,19 @@ function ChannelAvatarRow({ selectedTags }: { selectedTags: number[] }) {
     };
   }, [selectedTags]);
 
-  if (channels.length === 0) return null;
-
-  return (
-    <div className={`h-scroll-wrap channel-avatar-section${scroll.shadowLeft ? " shadow-left" : ""}${scroll.shadowRight ? " shadow-right" : ""}`}>
-      <div className="channel-avatar-row" ref={scroll.ref}>
-        {channels.map((ch) => (
-          <Link key={ch.channel_id} to={`/channel/${ch.channel_id}`} className="channel-avatar-item">
-            <div className="channel-avatar-wrap">
-              {ch.thumbnail ? (
-                <img className="channel-avatar-img" src={img(ch.thumbnail)} alt="" />
-              ) : (
-                <div className="channel-avatar-img channel-avatar-placeholder" />
-              )}
-              {ch.is_live === 1 && <span className="channel-avatar-live">{t("liveBadge")}</span>}
-            </div>
-            <span className="channel-avatar-name">{ch.title}</span>
-            {ch.subscriber_count && (
-              <span className="channel-avatar-subs">{ch.subscriber_count}</span>
-            )}
-          </Link>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-const BUCKET_ORDER: Bucket[] = ["today", "tonight", "tomorrow", "tomorrow_evening", "weekend"];
-
-function useHScroll() {
-  const [shadowLeft, setShadowLeft] = useState(false);
-  const [shadowRight, setShadowRight] = useState(false);
-  const cleanupRef = useRef<(() => void) | null>(null);
-
-  const ref = useCallback((el: HTMLDivElement | null) => {
-    cleanupRef.current?.();
-    cleanupRef.current = null;
-    if (!el) return;
-    const update = () => {
-      setShadowLeft(el.scrollLeft > 4);
-      setShadowRight(el.scrollLeft < el.scrollWidth - el.clientWidth - 4);
-    };
-    update();
-    el.addEventListener("scroll", update, { passive: true });
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    const mo = new MutationObserver(update);
-    mo.observe(el, { childList: true, subtree: false });
-    cleanupRef.current = () => {
-      el.removeEventListener("scroll", update);
-      ro.disconnect();
-      mo.disconnect();
-    };
-  }, []);
-
-  return { ref, shadowLeft, shadowRight };
+  return <FeedChannels channels={channels} />;
 }
 
 export default function FeedPage({
   onPlay,
   showToast,
-  feedSort,
-  keepWatchedInFeed,
-  feedDayDividers,
-  scheduledProgressPlacement,
-  showTopChannels,
+  options,
 }: {
   onPlay: PlayVideo;
   showToast: (m: string) => void;
-  feedSort: FeedSort;
-  keepWatchedInFeed: boolean;
-  feedDayDividers: boolean;
-  scheduledProgressPlacement: ScheduledProgressPlacement;
-  showTopChannels: boolean;
+  options: FeedOptions;
 }) {
+  const { feedSort, keepWatchedInFeed, showTopChannels } = options;
   const { t, timeZone } = useI18n();
   useDocumentTitle();
   const [videos, setVideos] = useState<Video[]>([]);
@@ -167,19 +96,16 @@ export default function FeedPage({
   useEffect(() => { shelfCache.queued = queued; }, [queued]);
   useEffect(() => { shelfCache.inProgress = inProgress; }, [inProgress]);
   const [tags, setTags] = useState<Tag[]>([]);
-  const [selectedTags, setSelectedTags] = useState<number[]>(() => {
-    try { return JSON.parse(sessionStorage.getItem("feedTags") ?? "[]"); } catch { return []; }
-  });
-  const [showAll, setShowAll] = useState(() => sessionStorage.getItem("feedShowAll") === "1");
+  const [uuid] = useState(() => currentOwner()?.uuid);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(true);
+  const filters = useFeedFilters(tags, () => { setLoading(true); setPage(0); });
+  const { selectedTags, showAll, clearTags } = filters;
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const refreshingRef = useRef(false);
-  const [gridSize, setGridSize] = useState<GridSize>(readGridSize);
-  const [inProgressExpanded, setInProgressExpanded] = useState(false);
-  const [queuedExpanded, setQueuedExpanded] = useState(false);
+  const [gridSize] = useState(readGridSize);
   const [hasSubscriptions, setHasSubscriptions] = useState<boolean | null>(null);
   const [subscriptionStateLoading, setSubscriptionStateLoading] = useState(true);
   // Gates the full "start from scratch" walkthrough — separate from
@@ -192,8 +118,6 @@ export default function FeedPage({
   const [appearingOrder, setAppearingOrder] = useState<ReadonlyMap<string, number>>(() => new Map());
   const loadMoreRef = useRef<HTMLButtonElement>(null);
   const enteringFeedTimerRef = useRef<number | null>(null);
-  const inProgressScroll = useHScroll();
-  const queuedScroll = useHScroll();
 
   // Only the plain chronological feed grid gets a feed-context marker — the
   // queued/in-progress rows are different lists, so "next" there wouldn't
@@ -205,35 +129,6 @@ export default function FeedPage({
     showAll,
     sort: feedSort,
   }), [onPlay, selectedTags, showAll, feedSort]);
-  const hScrollWrapRef = useRef<HTMLDivElement>(null);
-  const [hCardWidth, setHCardWidth] = useState(220);
-  const [hCardMin, setHCardMin] = useState(248);
-
-  useEffect(() => {
-    const read = () => setHCardMin(Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue("--video-card-min"), 10) || 248);
-    read();
-    const unsubscribeChanged = subscribe("video-card-size-changed", read);
-    const unsubscribeApplied = subscribe("video-card-size-applied", read);
-    return () => { unsubscribeChanged(); unsubscribeApplied(); };
-  }, []);
-
-  useEffect(() => {
-    const el = hScrollWrapRef.current;
-    if (!el) return;
-    const update = () => {
-      const w = el.clientWidth;
-      const min = hCardMin;
-      const gap = 12;
-      // Match CSS Grid's auto-fill calculation: gaps consume width too.
-      // Without them, a 220 px preference could squeeze in one extra card.
-      const cols = Math.max(1, Math.floor((w + gap) / (min + gap)));
-      setHCardWidth(Math.max(min, Math.floor((w - (cols - 1) * gap) / cols)));
-    };
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [hCardMin]);
 
   useEffect(() => () => {
     if (enteringFeedTimerRef.current !== null) window.clearTimeout(enteringFeedTimerRef.current);
@@ -260,14 +155,20 @@ export default function FeedPage({
     load().catch(console.error);
   }, [load]);
 
-  const loadTags = useCallback(() =>
-    api.tags().then((r) => setTags(r.tags)).catch(console.error), []);
+  const loadTags = useCallback(() => api.tags().then(({ tags }) => {
+    setTags(tags);
+    if (uuid && uuid === currentOwner()?.uuid) rememberFeed(uuid, { hiddenTags: tags.filter(t => t.hidden_from_filters).map(t => t.id) });
+  }).catch(console.error), [uuid]);
 
   const loadQueued = useCallback(() =>
     api.watchlist().then((r) => setQueued(shelfVideosAfterFeedback(r.videos, cardFeedbackRef.current))).catch(console.error), []);
 
-  const loadInProgress = useCallback(() =>
-    api.inProgress().then((r) => setInProgress(shelfVideosAfterFeedback(r.videos, cardFeedbackRef.current).filter((video) => video.is_short !== 1))).catch(console.error), []);
+  const applyProgress = useCallback(({ videos }: { videos: Video[] }) => {
+    const rows = shelfVideosAfterFeedback(videos, cardFeedbackRef.current).filter(v => v.is_short !== 1);
+    setInProgress(rows);
+    if (uuid && uuid === currentOwner()?.uuid) rememberFeed(uuid, { progress: rows.map(v => v.video_id), progressAt: Date.now() });
+  }, [uuid]);
+  const loadInProgress = useCallback(() => api.inProgress().then(applyProgress).catch(console.error), [applyProgress]);
 
   useEffect(() => {
     loadTags();
@@ -303,46 +204,6 @@ export default function FeedPage({
     obs.observe(el);
     return () => obs.disconnect();
   }, [hasMore, videos]);
-
-  const changeGridSize = (size: GridSize) => {
-    setGridSize(size);
-    persistGridSize(size);
-  };
-
-  const toggleTag = (id: number) => {
-    setLoading(true);
-    setPage(0);
-    setSelectedTags((s) => {
-      const next = s.includes(id) ? s.filter((t) => t !== id) : [...s, id];
-      sessionStorage.setItem("feedTags", JSON.stringify(next));
-      return next;
-    });
-  };
-
-  const toggleShowAll = () => {
-    setLoading(true);
-    setPage(0);
-    const next = !showAll;
-    setShowAll(next);
-    if (next) sessionStorage.setItem("feedShowAll", "1");
-    else {
-      sessionStorage.removeItem("feedShowAll");
-      // Hidden tags are only offered while everything is shown; a selection left on one would filter invisibly.
-      const hiddenIds = new Set(tags.filter((tag) => tag.hidden_from_filters).map((tag) => tag.id));
-      const visibleSelection = selectedTags.filter((id) => !hiddenIds.has(id));
-      if (visibleSelection.length !== selectedTags.length) {
-        setSelectedTags(visibleSelection);
-        sessionStorage.setItem("feedTags", JSON.stringify(visibleSelection));
-      }
-    }
-  };
-
-  const clearTags = () => {
-    setLoading(true);
-    setPage(0);
-    setSelectedTags([]);
-    sessionStorage.removeItem("feedTags");
-  };
 
   const refresh = useCallback(async () => {
     if (refreshingRef.current) return;
@@ -429,38 +290,12 @@ export default function FeedPage({
         ? videoAfterFeedback(video, returningFeedback)
         : video));
       setEnteringFeedVideoId(videoId);
-      setInProgress(shelfVideosAfterFeedback(result.videos, cardFeedbackRef.current).filter((video) => video.is_short !== 1));
+      applyProgress(result);
       if (enteringFeedTimerRef.current !== null) window.clearTimeout(enteringFeedTimerRef.current);
       enteringFeedTimerRef.current = window.setTimeout(() => setEnteringFeedVideoId(null), 800);
     }).catch(console.error);
   };
 
-  // Time-based queued sections — only show videos that have unlocked. A started one moves to
-  // Continue watching instead when the profile lists it there only.
-  const now = new Date();
-  const startedIds = scheduledProgressPlacement === "continue" ? new Set(inProgress.map((video) => video.video_id)) : null;
-  const dueQueuedVideos = queued
-    .filter((v) => v.bucket && (!v.show_from || parseAppTimestamp(v.show_from) <= now) && !startedIds?.has(v.video_id))
-    .sort((a, b) => {
-      const bucketDiff = BUCKET_ORDER.indexOf(a.bucket!) - BUCKET_ORDER.indexOf(b.bucket!);
-      if (bucketDiff !== 0) return bucketDiff;
-      return parseAppTimestamp(a.show_from ?? 0).getTime() - parseAppTimestamp(b.show_from ?? 0).getTime();
-    });
-  // A profile requesting a chronological feed keeps partially watched videos
-  // in their original position too. The Continue shelf still shows anything
-  // outside the loaded feed (for example an external video or a later page).
-  const feedIds = new Set(videos.map((video) => video.video_id));
-  const continueVideos = keepWatchedInFeed
-    ? inProgress.filter((video) => !feedIds.has(video.video_id))
-    : inProgress;
-  const inProgressIds = new Set(continueVideos.map((video) => video.video_id));
-  const feedVideos = videos.filter((video) => !inProgressIds.has(video.video_id));
-  const showQueuedSection = dueQueuedVideos.length > 0 && selectedTags.length === 0;
-  const feedDayGroups = feedDayDividers
-    ? groupFeedByDay(feedVideos, (video) => feedSort === "arrival" ? video.found_at : video.published_at, new Date(), timeZone)
-    : null;
-  // A labelled day divider already separates the prelude shelves from the feed.
-  const showFeedPreludeDivider = (continueVideos.length > 0 || showQueuedSection) && !feedDayGroups?.length;
   const inProgressQueue: PlaybackQueueContext = { version: 1, kind: "in-progress" };
   const dueQueuedQueue: PlaybackQueueContext = { version: 1, kind: "watchlist", sort: "schedule", dueOnly: true };
   const renderFeedCard = (v: Video) => (
@@ -490,104 +325,21 @@ export default function FeedPage({
     <>
       <ChildTimeRequestBanner />
       <ChildDownloadRequestBanner />
-      <div className="toolbar" ref={hScrollWrapRef}>
-        <TagFilterBar
-          tags={showAll ? tags : tags.filter((t) => !t.hidden_from_filters)}
-          selected={selectedTags}
-          onToggle={toggleTag}
-          onClearAll={clearTags}
-          suffix={
-            <button
-              className={`chip${showAll ? " active" : ""}`}
-              onClick={toggleShowAll}
-              title={t("showAll")}
-            >
-              <Eye size={13} />
-              {t("showAll")}
-            </button>
-          }
-        />
-        <div className="toolbar-right" style={{ display: "flex", gap: 4, alignItems: "center" }}>
-          <IconButton label={t("refresh")} icon={<RefreshCw className={refreshing ? "spin" : undefined} />} onClick={refresh} disabled={refreshing} />
-        </div>
-      </div>
+      <FeedToolbar filters={filters} refresh={refresh} refreshing={refreshing} />
 
       {showTopChannels && <ChannelAvatarRow selectedTags={selectedTags} />}
 
-      <RevealRegion open={continueVideos.length > 0}>
-        <div className="continue-watching-section">
-          <div className="time-section-header">
-            <Clock size={16} />
-            <span>{t("continueWatching")}</span>
-          </div>
-          <div className={`h-scroll-wrap${inProgressScroll.shadowLeft ? " shadow-left" : ""}${inProgressScroll.shadowRight ? " shadow-right" : ""}`}>
-            <div
-              id="continue-watching-list"
-              className={`h-scroll-row h-scroll-row--${gridSize} mobile-preview-row${inProgressExpanded ? " is-expanded" : ""}`}
-              ref={inProgressScroll.ref}
-            >
-              {continueVideos.map((v) => (
-                <div key={v.video_id} className="h-scroll-card" style={{ width: hCardWidth }}>
-                  <VideoCard video={v} onPlay={(video) => onPlay(video, video.playback_context ?? inProgressQueue)} onChanged={handleInProgressChanged} />
-                </div>
-              ))}
-            </div>
-          </div>
-          {continueVideos.length > 3 && (
-            <div className="mobile-preview-toggle">
-              <Button
-                size="sm"
-                aria-expanded={inProgressExpanded}
-                aria-controls="continue-watching-list"
-                onClick={() => setInProgressExpanded((expanded) => !expanded)}
-              >
-                {t(inProgressExpanded ? "showLess" : "showMore")}
-              </Button>
-            </div>
-          )}
-        </div>
-      </RevealRegion>
-
-      <RevealRegion open={showQueuedSection}>
-        <div className="time-section">
-          <div className="time-section-header">
-            <Clock size={16} />
-            <span>{t("navWatchlist")}</span>
-          </div>
-          <div className={`h-scroll-wrap${queuedScroll.shadowLeft ? " shadow-left" : ""}${queuedScroll.shadowRight ? " shadow-right" : ""}`}>
-            <div
-              id="scheduled-feed-list"
-              className={`h-scroll-row h-scroll-row--${gridSize} mobile-preview-row${queuedExpanded ? " is-expanded" : ""}`}
-              ref={queuedScroll.ref}
-            >
-              {dueQueuedVideos.map((v) => (
-                <div key={v.video_id} className="h-scroll-card" style={{ width: hCardWidth }}>
-                  <VideoCard video={v} onPlay={(video) => onPlay(video, dueQueuedQueue)} onChanged={handleFeedCardChanged} />
-                </div>
-              ))}
-            </div>
-          </div>
-          {dueQueuedVideos.length > 3 && (
-            <div className="mobile-preview-toggle">
-              <Button
-                size="sm"
-                aria-expanded={queuedExpanded}
-                aria-controls="scheduled-feed-list"
-                onClick={() => setQueuedExpanded((expanded) => !expanded)}
-              >
-                {t(queuedExpanded ? "showLess" : "showMore")}
-              </Button>
-            </div>
-          )}
-        </div>
-      </RevealRegion>
-
-      <RevealRegion open={showFeedPreludeDivider}><Divider /></RevealRegion>
-
-      {videos.length === 0 && (loading || (selectedTags.length === 0 && subscriptionStateLoading)) ? (
-        <VideoGridSkeleton gridSize={gridSize} />
-      ) : videos.length === 0 ? (
-        hasSubscriptions === false ? (
+      <FeedSections
+        rows={{ videos, inProgress, queued: selectedTags.length ? [] : queued }}
+        options={options} gridSize={gridSize} timeZone={timeZone}
+        renderCard={(v, section) => {
+          if (section === "continuing") return <VideoCard video={v} onPlay={video => onPlay(video, video.playback_context ?? inProgressQueue)} onChanged={handleInProgressChanged} />;
+          if (section === "scheduled") return <VideoCard video={v} onPlay={video => onPlay(video, dueQueuedQueue)} onChanged={handleFeedCardChanged} />;
+          return renderFeedCard(v);
+        }}
+        empty={loading || (selectedTags.length === 0 && subscriptionStateLoading) ? (
+          <VideoGridSkeleton gridSize={gridSize} />
+        ) : hasSubscriptions === false ? (
           <EmptyState
             art={<EmptyArt scene="noSubscriptions" />}
             title={t("feedEmptyNotFollowingTitle")}
@@ -608,24 +360,13 @@ export default function FeedPage({
             title={t("feedEmptyCaughtUpTitle")}
             description={t("feedEmptyCaughtUpDescription")}
           />
-        )
-      ) : (
-        <>
-          {feedDayGroups ? feedDayGroups.map((group) => (
-            <Fragment key={group.key}>
-              <Divider label={t(group.label.kind === "weekday" ? FEED_WEEKDAY_KEYS[group.label.weekday] : FEED_DAY_KEYS[group.label.kind])} />
-              <div className={`video-grid video-grid--${gridSize}`}>{group.items.map(renderFeedCard)}</div>
-            </Fragment>
-          )) : (
-            <div className={`video-grid video-grid--${gridSize}`}>{feedVideos.map(renderFeedCard)}</div>
-          )}
-          {loadingMore && <VideoGridSkeleton count={4} gridSize={gridSize} />}
-          {hasMore && !loadingMore && (
-            <div className="load-more">
-              <Button ref={loadMoreRef} onClick={() => setPage((p) => p + 1)}>{t("loadMore")}</Button>
-            </div>
-          )}
-        </>
+        )}
+      />
+      {videos.length > 0 && loadingMore && <VideoGridSkeleton count={4} gridSize={gridSize} />}
+      {videos.length > 0 && hasMore && !loadingMore && (
+        <div className="load-more">
+          <Button ref={loadMoreRef} onClick={() => setPage((p) => p + 1)}>{t("loadMore")}</Button>
+        </div>
       )}
 
     </>

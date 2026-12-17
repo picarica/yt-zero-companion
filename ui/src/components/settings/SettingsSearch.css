@@ -16,5 +16,8 @@
 
 @media (max-width: 640px) {
   .settings-search { flex-basis: 100%; width: 100%; }
-  .settings-search__popover { position: fixed; top: 72px; right: 16px; left: 16px; width: auto; }
+  .settings-search__popover { width: 100%; }
+  .settings-search__results { max-height: min(480px, 50dvh); overscroll-behavior: contain; }
+  .settings-search__results .ui-list-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .settings-search__meta { max-width: 30vw; white-space: normal; overflow-wrap: anywhere; }
 }

@@ -1,4 +1,4 @@
-import { forwardRef, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from "react";
+import { forwardRef, lazy, Suspense, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from "react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { ArrowDownToLine, Camera, Clapperboard, LoaderCircle, Maximize, Minimize, MonitorPlay, Pause, PictureInPicture2, Play, Settings, Volume2, VolumeX } from "lucide-react";
 import type { AvailableSubtitle, SponsorSegment, VideoChapter, VideoSubtitle } from "../api";
@@ -19,8 +19,9 @@ import { stepPlaybackRate } from "../playbackSpeedStep";
 import { resolveShortcutBindings, shortcutActionMatches } from "../keyboardShortcuts";
 import { remoteNavigationOn } from "../remoteNavigationMode";
 import {
-  isMatchingLocalPlayerDoubleTap,
+  nextTouchTap,
   LOCAL_PLAYER_DOUBLE_TAP_MS,
+  TOUCH_SEEK_SECONDS,
   localPlayerTapSide,
   resolveLocalPlayerDoubleActivation,
   type LocalPlayerTap,
@@ -28,6 +29,9 @@ import {
 import { useVideoHlsSource } from "./useVideoHlsSource";
 import { useDirectStreamChoice } from "./useDirectStreamChoice";
 import { useForcedAutoplayMute } from "./useForcedAutoplayMute";
+import { available } from "../device/native";
+import { FloatingPlayer } from "../device/FloatingPlayer";
+import { useTransport } from "../device/transport";
 import "./LocalPlayer.css";
 import "./PlayerVolume.css";
 import "./LocalPlayerTransportLock.css";
@@ -177,11 +181,14 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
   const playbackSrc = compatibility ? compatibilitySrc! : src;
   const rootRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  useTransport(videoRef, title, channelTitle, transportLocked);
   const barRef = useRef<HTMLDivElement>(null);
   const hideTimerRef = useRef<number | null>(null);
   const touchTapTimerRef = useRef<number | null>(null);
   const mouseClickTimerRef = useRef<number | null>(null);
   const previousTouchTapRef = useRef<LocalPlayerTap | null>(null);
+  const touchStart = useRef<{ x: number; y: number; time: number } | null>(null);
+  const [touchSeek, setTouchSeek] = useState<LocalPlayerTap | null>(null);
   const lastVideoPointerTypeRef = useRef("");
   const suppressTouchClickRef = useRef(false);
   const endedRef = useRef(false);
@@ -392,7 +399,8 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
     };
     arm();
   }, []);
-  const onRootMouseMove = (event: ReactMouseEvent<HTMLDivElement>) => {
+  const onRootMouseMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "mouse") return;
     const last = lastMouseRef.current;
     if (last && last.x === event.screenX && last.y === event.screenY) return;
     lastMouseRef.current = { x: event.screenX, y: event.screenY };
@@ -402,6 +410,7 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
   useEffect(() => () => {
     if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
     if (touchTapTimerRef.current) window.clearTimeout(touchTapTimerRef.current);
+    if (mouseClickTimerRef.current) window.clearTimeout(mouseClickTimerRef.current);
   }, []);
 
   useImperativeHandle(ref, () => ({
@@ -433,7 +442,8 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
     playVideo: () => {
       const video = videoRef.current;
       if (!video) return;
-      video.play().catch(() => {
+      video.play().catch(error => {
+        if (error?.name !== "NotAllowedError" || !video.isConnected || videoRef.current !== video) return;
         forceMute(video);
         video.play().catch(() => {});
       });
@@ -448,6 +458,7 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
     setDuration(Number.isFinite(v.duration) ? v.duration : 0);
     const initialPosition = compatibility?.position ?? startSeconds;
     if (!hls && initialPosition > 0 && initialPosition < v.duration - 5) v.currentTime = initialPosition;
+    setCurrentTime(v.currentTime);
     v.playbackRate = playbackRate;
     enforceLocalPlayerVolume(v, mediaVolume);
     v.muted = muted;
@@ -465,7 +476,8 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
     if (resume ? !resume.playing : !autoplay) return;
     const v = videoRef.current;
     if (!v) return;
-    v.play().catch(() => {
+    v.play().catch(error => {
+      if (error?.name !== "NotAllowedError" || !v.isConnected || videoRef.current !== v) return;
       forceMute(v);
       v.play().catch(() => {});
     });
@@ -538,7 +550,7 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
     showControls();
   }, [showControls, transportLocked]);
 
-  const seekBy = useCallback((delta: number) => {
+  const seekBy = useCallback((delta: number, revealControls = true) => {
     if (transportLocked) {
       showControls();
       return;
@@ -546,7 +558,8 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
     const v = videoRef.current;
     if (!v) return;
     v.currentTime = Math.min(Math.max(0, v.currentTime + delta), v.duration || Infinity);
-    showControls();
+    setCurrentTime(v.currentTime);
+    if (revealControls) showControls();
   }, [showControls, transportLocked]);
 
   const toggleFullscreen = useCallback(() => {
@@ -560,40 +573,48 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
     touchTapTimerRef.current = null;
   }, []);
 
-  const onVideoPointerUp = useCallback((event: ReactPointerEvent<HTMLVideoElement>) => {
+  const onVideoPointerDown = (event: ReactPointerEvent<HTMLVideoElement>) => {
+    if (event.pointerType !== "touch") return;
+    touchStart.current = event.isPrimary ? { x: event.clientX, y: event.clientY, time: event.timeStamp } : null;
+  };
+
+  const onVideoPointerUp = (event: ReactPointerEvent<HTMLVideoElement>) => {
     lastVideoPointerTypeRef.current = event.pointerType;
     suppressTouchClickRef.current = event.pointerType === "touch";
     if (event.pointerType !== "touch") return;
 
     event.preventDefault();
-    const rect = event.currentTarget.getBoundingClientRect();
-    const tap: LocalPlayerTap = {
-      side: localPlayerTapSide(event.clientX, rect.left, rect.width),
-      timestamp: event.timeStamp,
-    };
-    if (isMatchingLocalPlayerDoubleTap(previousTouchTapRef.current, tap)) {
-      clearPendingTouchTap();
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start || !event.isPrimary || event.timeStamp - start.time > 500 || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 16) {
       previousTouchTapRef.current = null;
-      if (!transportLocked) {
-        const seconds = tap.side === "back" ? -keyboardSeekSeconds : keyboardSeekSeconds;
-        seekBy(seconds);
-        onShortcut?.(tap.side, keyboardSeekSeconds);
-      } else {
-        showControls();
-      }
       return;
     }
-
+    const rect = event.currentTarget.getBoundingClientRect();
+    const tap = nextTouchTap(previousTouchTapRef.current, {
+      side: localPlayerTapSide(event.clientX, rect.left, rect.width),
+      timestamp: event.timeStamp,
+    });
     clearPendingTouchTap();
     previousTouchTapRef.current = tap;
-    touchTapTimerRef.current = window.setTimeout(() => {
-      touchTapTimerRef.current = null;
-      previousTouchTapRef.current = null;
-      togglePlay();
-    }, LOCAL_PLAYER_DOUBLE_TAP_MS);
-  }, [clearPendingTouchTap, keyboardSeekSeconds, onShortcut, seekBy, showControls, togglePlay, transportLocked]);
+    if (tap.seconds && !transportLocked) {
+      seekBy(tap.side === "back" ? -TOUCH_SEEK_SECONDS : TOUCH_SEEK_SECONDS, controlsVisible);
+      setTouchSeek(tap);
+      touchTapTimerRef.current = window.setTimeout(() => setTouchSeek(null), 800);
+    } else {
+      setTouchSeek(null);
+      // Wait for the second tap so a seek never flashes the controls over the video.
+      touchTapTimerRef.current = window.setTimeout(() => {
+        previousTouchTapRef.current = null;
+        if (controlsVisible && !videoRef.current?.paused && !menuOpenRef.current) setControlsVisible(false);
+        else showControls();
+      }, LOCAL_PLAYER_DOUBLE_TAP_MS);
+    }
+  };
 
   const onVideoPointerCancel = useCallback(() => {
+    touchStart.current = null;
+    setTouchSeek(null);
     clearPendingTouchTap();
     previousTouchTapRef.current = null;
   }, [clearPendingTouchTap]);
@@ -624,20 +645,24 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
       rect.left,
       rect.width,
     );
-    if (action !== "fullscreen") {
-      event.preventDefault();
-      clearPendingTouchTap();
+    if (action !== "fullscreen") return;
+    toggleFullscreen();
+  }, [toggleFullscreen]);
+
+  const floating = useContext(FloatingPlayer);
+  const togglePip = useCallback(() => {
+    if (available()) {
+      if (floating && !transportLocked) {
+        if (document.fullscreenElement) void document.exitFullscreen().then(floating.enterPip).catch(() => {});
+        else floating.enterPip();
+      }
       return;
     }
-    toggleFullscreen();
-  }, [clearPendingTouchTap, toggleFullscreen]);
-
-  const togglePip = useCallback(() => {
     const v = videoRef.current as any;
     if (!v) return;
     if ((document as any).pictureInPictureElement) (document as any).exitPictureInPicture?.();
     else v.requestPictureInPicture?.().catch(() => {});
-  }, []);
+  }, [floating, transportLocked]);
 
   const takeScreenshot = useCallback(async () => {
     const video = videoRef.current;
@@ -737,7 +762,7 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
       else if (matches("toggleMute", e)) { e.preventDefault(); if (!e.repeat) { const nextMuted = !muted; setMuted(nextMuted); onShortcut?.(nextMuted ? "mute" : "unmute"); showControls(); } }
       else if (matches("screenshot", e)) { e.preventDefault(); if (!e.repeat) void takeScreenshot(); }
       else if (matches("toggleFullscreen", e)) { e.preventDefault(); if (!e.repeat) toggleFullscreen(); }
-      else if (matches("togglePictureInPicture", e)) { e.preventDefault(); if (!e.repeat) togglePip(); }
+      else if (matches("togglePictureInPicture", e) && !available()) { e.preventDefault(); if (!e.repeat) togglePip(); }
       else if (matches("seekPercent", e) && /^Digit[0-9]$/.test(e.code)) { e.preventDefault(); const v = videoRef.current; const dur = v && Number.isFinite(v.duration) && v.duration > 0 ? v.duration : (live && durationSeconds ? durationSeconds : 0); if (v && dur) v.currentTime = (Number(e.code.slice(-1)) / 10) * dur; showControls(); }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -889,8 +914,9 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
       onFocusCapture={() => { if (remoteNavigationOn()) showControls(); }}
       onBlurCapture={(event) => { if (remoteNavigationOn() && !event.currentTarget.contains(event.relatedTarget as Node | null)) showControls(); }}
       onDoubleClick={onVideoDoubleClick}
-      onMouseMove={onRootMouseMove}
-      onMouseLeave={() => {
+      onPointerMove={onRootMouseMove}
+      onPointerLeave={event => {
+        if (event.pointerType !== "mouse") return;
         lastMouseRef.current = null;
         pointerOverControlsRef.current = false;
         if (playing && !menuOpenRef.current) setControlsVisible(false);
@@ -901,15 +927,16 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
         tabIndex={-1}
         className="lp-video"
         aria-label={title}
-        src={hls ? undefined : playbackSrc}
         poster={poster}
         autoPlay={autoplay || compatibility?.playing}
         playsInline
         aria-disabled={transportLocked || undefined}
+        onPointerDown={onVideoPointerDown}
         onPointerUp={onVideoPointerUp}
         onPointerCancel={onVideoPointerCancel}
         onClick={onVideoClick}
         onLoadedMetadata={onLoadedMetadata}
+        onSeeked={event => setCurrentTime(event.currentTarget.currentTime)}
         onPlay={() => { setPlaying(true); endedRef.current = false; showControls(); }}
         onPause={() => { setPlaying(false); setControlsVisible(true); }}
         onWaiting={() => setBuffering(true)}
@@ -957,6 +984,10 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
         )}
       </video>
 
+      {touchSeek && <div role="status" className={`lp-touch-seek lp-touch-seek--${touchSeek.side}`}>
+        {touchSeek.side === "forward" ? "+" : "−"}{touchSeek.seconds} s
+      </div>}
+
       {subLang && cueLines.length > 0 && (
         <div
           className={`lp-subtitles${controlsVisible || !playing ? " raised" : ""}`}
@@ -988,6 +1019,7 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
 
       <div
         className={`lp-controls${controlsVisible || !playing ? " visible" : ""}`}
+        onPointerDownCapture={onVideoPointerCancel}
         onPointerEnter={(event) => { if (event.pointerType === "mouse") pointerOverControlsRef.current = true; }}
         onPointerLeave={() => { pointerOverControlsRef.current = false; }}
       >
@@ -998,6 +1030,7 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
           onPointerDown={onBarPointerDown}
           onPointerMove={onBarPointerMove}
           onPointerUp={onBarPointerUp}
+          onPointerCancel={onBarPointerUp}
           onPointerLeave={() => setHoverX(null)}
         >
           <div className="lp-bar-track">
@@ -1104,7 +1137,7 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
               <Clapperboard size={19} />
             </button>
           )}
-          <button className="lp-btn" onClick={togglePip} aria-label={t("playerPip")}>
+          <button className="lp-btn lp-pip" disabled={transportLocked} onClick={togglePip} aria-label={t("playerPip")}>
             <PictureInPicture2 size={19} />
           </button>
           <button className="lp-btn" onClick={toggleFullscreen} aria-label={t("playerFullscreen")}>

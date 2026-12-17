@@ -1,16 +1,19 @@
-import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { lazy, Suspense, useContext } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { FloatingPlayer, WatchSurface } from "./device/FloatingPlayer";
 import { api, type ChildStatus, type ProfilePermissions, type Video } from "./api";
 import type { ToastVariant } from "./events";
 import type { PlaybackQueueContext } from "./playbackQueue";
 import type { ChannelOpenSyncMode } from "../../shared/channelSyncModes";
-import type { ScheduledProgressPlacement } from "../../shared/scheduledProgressPlacement";
+import type { FeedOptions } from "./pages/feedLayout";
 import { DelayedPageSkeleton } from "./components/LoadingState";
+import { currentOwner } from "./device/library";
 const ArchivePage = lazy(() => import("./pages/ArchivePage"));
 const BookmarksPage = lazy(() => import("./pages/BookmarksPage"));
 const ChannelPage = lazy(() => import("./pages/ChannelPage"));
 const ChannelPlaylistPage = lazy(() => import("./pages/ChannelPlaylistPage"));
 const CleanupPage = lazy(() => import("./pages/CleanupPage"));
+const CompanionSettings = lazy(() => import("./device/CompanionSettings"));
 const DownloadsPage = lazy(() => import("./pages/DownloadsPage"));
 const FeedPage = lazy(() => import("./pages/FeedPage"));
 const FollowedPlaylistsPage = lazy(() => import("./pages/FollowedPlaylistsPage"));
@@ -34,16 +37,12 @@ type AppRoutesProps = {
   appIconColor: string;
   childStatus: ChildStatus | null;
   enabledPluginRoutes: Set<string> | null;
-  feedSort: "published" | "arrival";
-  keepWatchedInFeed: boolean;
-  feedDayDividers: boolean;
-  scheduledProgressPlacement: ScheduledProgressPlacement;
+  feed: FeedOptions;
   isAdmin: boolean;
   onPlay: (video: Video, playbackQueue?: PlaybackQueueContext) => void;
   profilePermissions: ProfilePermissions;
   channelOpenSync: ChannelOpenSyncMode;
   shortsEnabled: boolean;
-  showTopChannels: boolean;
   showToast: (message: string, variant?: ToastVariant) => void;
 };
 
@@ -52,21 +51,29 @@ export default function AppRoutes({
   channelOpenSync,
   childStatus,
   enabledPluginRoutes,
-  feedSort,
-  keepWatchedInFeed,
-  feedDayDividers,
-  scheduledProgressPlacement,
+  feed,
   isAdmin,
   onPlay,
   profilePermissions,
   shortsEnabled,
-  showTopChannels,
   showToast,
 }: AppRoutesProps) {
-  return (
-    <Suspense fallback={<DelayedPageSkeleton delay={200} />}>
+  const here = useLocation();
+  const dock = useContext(FloatingPlayer)?.dock;
+  const watch = /^\/watch\//.test(here.pathname);
+  const playerRoute = dock && !dock.local ? dock.route : watch ? here : null;
+  return <>
+    {playerRoute && <WatchSurface>
+      <Suspense fallback={<DelayedPageSkeleton delay={200} />}>
+        <Routes location={playerRoute}>
+          <Route path="/watch/:id" element={<WatchPage />} />
+          <Route path="/watch/:id/playlist/:playlistId" element={<WatchPage />} />
+        </Routes>
+      </Suspense>
+    </WatchSurface>}
+    {!watch && <Suspense fallback={<DelayedPageSkeleton delay={200} />}>
       <Routes>
-        <Route path="/" element={<FeedPage onPlay={onPlay} showToast={showToast} feedSort={feedSort} keepWatchedInFeed={keepWatchedInFeed} feedDayDividers={feedDayDividers} scheduledProgressPlacement={scheduledProgressPlacement} showTopChannels={showTopChannels} />} />
+        <Route path="/" element={<FeedPage onPlay={onPlay} showToast={showToast} options={feed} />} />
         <Route path="/search" element={<SearchPage onPlay={onPlay} hideExternalSearch={childStatus?.local_only ?? false} />} />
         <Route path="/recommendations" element={enabledPluginRoutes?.has("/recommendations")
           ? <RecommendationsPage onPlay={onPlay} loadRecommendations={api.recommendations} />
@@ -81,8 +88,6 @@ export default function AppRoutes({
         <Route path="/shorts" element={shortsEnabled ? <ShortsPage /> : <Navigate to="/" replace />} />
         <Route path="/shorts/:videoId" element={shortsEnabled ? <ShortsPage /> : <Navigate to="/" replace />} />
         <Route path="/live" element={<LivePage onPlay={onPlay} />} />
-        <Route path="/watch/:id" element={<WatchPage />} />
-        <Route path="/watch/:id/playlist/:playlistId" element={<WatchPage />} />
         <Route path="/channel/:id" element={<ChannelPage onPlay={onPlay} shortsEnabled={shortsEnabled} channelOpenSync={channelOpenSync} />} />
         <Route path="/subscriptions" element={<SubscriptionsPage isAdmin={isAdmin} />} />
         <Route path="/playlists/:id" element={<UserPlaylistPage onPlay={onPlay} />} />
@@ -97,6 +102,7 @@ export default function AppRoutes({
         <Route path="/cleanup" element={<CleanupPage />} />
         <Route path="/insights" element={<InsightsPage shortsEnabled={shortsEnabled} />} />
         <Route path="/settings" element={<SettingsPage showToast={showToast} />} />
+        <Route path="/companion" element={currentOwner() ? <CompanionSettings offline={false} /> : <Navigate to="/downloads" replace />} />
         <Route path="/tv/pair" element={<TvPairingPage appIconColor={appIconColor} />} />
         <Route path="/import" element={isAdmin || !profilePermissions.admin_only_areas.includes("imports")
           ? <ImportPage showToast={showToast} />
@@ -105,6 +111,6 @@ export default function AppRoutes({
           ? <RestorePage showToast={showToast} />
           : <Navigate to="/settings" replace />} />
       </Routes>
-    </Suspense>
-  );
+    </Suspense>}
+  </>;
 }

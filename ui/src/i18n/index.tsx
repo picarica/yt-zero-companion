@@ -12,6 +12,7 @@ import { isPublicSharePath } from "../publicSharePath";
 export type { Language, I18nKey, Bucket } from "./types";
 
 const LANGUAGE_KEY = "language";
+const TIME_ZONE_KEY = "companion:timezone";
 
 const supportedLanguages: readonly Language[] = LANGUAGE_CODES;
 const loadedLocales: Partial<Record<Language, Locale>> = { en };
@@ -108,7 +109,8 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   const publicShare = typeof window !== "undefined" && isPublicSharePath(window.location.pathname);
   const [ready, setReady] = useState(false);
   const [language, setLanguageState] = useState<Language>(() => publicShare ? browserLanguage() : normalizeLanguage(localStorage.getItem(LANGUAGE_KEY)));
-  const [timeZone, setTimeZoneState] = useState(DEFAULT_TIME_ZONE);
+  // The time zone is server-wide; keep its calendar day boundary on offline cold starts.
+  const [timeZone, setTimeZoneState] = useState(() => publicShare ? DEFAULT_TIME_ZONE : normalizeTimeZone(localStorage.getItem(TIME_ZONE_KEY)));
 
   const loadAppSettings = useCallback((fresh = false) => {
     return api
@@ -117,7 +119,9 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
         const next = normalizeLanguage(r.settings.language);
         await loadLocale(next);
         setLanguageState(next);
-        setTimeZoneState(normalizeTimeZone(r.settings.timezone));
+        const zone = normalizeTimeZone(r.settings.timezone);
+        setTimeZoneState(zone);
+        localStorage.setItem(TIME_ZONE_KEY, zone);
         localStorage.setItem(LANGUAGE_KEY, next);
         document.documentElement.lang = next;
       })
@@ -175,6 +179,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     }
     await api.updateSettings({ timezone: normalized });
     setTimeZoneState(normalized);
+    localStorage.setItem(TIME_ZONE_KEY, normalized);
   }, [publicShare]);
 
   const value = useMemo<I18nValue>(() => ({

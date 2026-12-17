@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   isMatchingLocalPlayerDoubleTap,
   localPlayerTapSide,
+  nextTouchTap,
   resolveLocalPlayerDoubleActivation,
 } from "./localPlayerTapGesture";
 
@@ -30,5 +31,14 @@ describe("local player tap gestures", () => {
     expect(resolveLocalPlayerDoubleActivation("touch", 120, 100, 200)).toBe("back");
     expect(resolveLocalPlayerDoubleActivation("touch", 280, 100, 200)).toBe("forward");
     expect(resolveLocalPlayerDoubleActivation("mouse", 120, 100, 200)).toBe("fullscreen");
+  });
+
+  test("each additional tap seeks again; changing sides or waiting starts a fresh gesture", () => {
+    const first = nextTouchTap(null, { side: "forward", timestamp: 100 });
+    const second = nextTouchTap(first, { side: "forward", timestamp: 340 });
+    const third = nextTouchTap(second, { side: "forward", timestamp: 520 });
+    expect([first.seconds, second.seconds, third.seconds]).toEqual([undefined, 10, 20]);
+    expect(nextTouchTap(third, { side: "back", timestamp: 650 }).seconds).toBe(undefined);
+    expect(nextTouchTap(third, { side: "forward", timestamp: 900 }).seconds).toBe(undefined);
   });
 });

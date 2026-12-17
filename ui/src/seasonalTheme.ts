@@ -4,6 +4,7 @@ import {
   type SeasonalParticlePlacement, type SeasonalTheme, type SeasonalThemeSchedule, type SeasonalThemeSetting,
 } from "../../shared/seasonalTheme";
 import { useI18n } from "./i18n";
+import { usePreferences } from "./device/preferences";
 
 /** The profile's saved seasonal preferences, mirrored from settings so any component can react to them. */
 export interface SeasonalPreferences {
@@ -47,11 +48,12 @@ export interface SeasonalState {
 
 /** Re-evaluated every minute and whenever the page is shown again, so an open tab switches on and off by itself. */
 export function useSeasonalState(): SeasonalState {
+  const { eink } = usePreferences();
   const { timeZone } = useI18n();
   const current = useSyncExternalStore(subscribe, () => preferences);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    if (current.theme !== "auto") return;
+    if (eink || current.theme !== "auto") return;
     const refresh = () => setNow(new Date());
     refresh();
     const interval = window.setInterval(refresh, 60_000);
@@ -62,7 +64,7 @@ export function useSeasonalState(): SeasonalState {
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("focus", refresh);
     };
-  }, [current.theme, timeZone]);
-  const theme = resolveSeasonalTheme(current.theme, now, timeZone, { hidden: current.hidden, schedule: current.schedule });
+  }, [current.theme, timeZone, eink]);
+  const theme = eink ? null : resolveSeasonalTheme(current.theme, now, timeZone, { hidden: current.hidden, schedule: current.schedule });
   return useMemo(() => ({ theme, particles: current.particles, logo: current.logo }), [theme, current.particles, current.logo]);
 }

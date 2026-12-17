@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import "./DownloadsPage.css";
 import { SaveButton } from "../device/SaveButton";
+import { currentOwner, refreshMirror, removeEntry, watchingId, syncLibrary, useLibrary, useMirror, type Entry } from "../device/library";
+import { PhoneActions, PhoneDownloadRow, formatBytes } from "../device/DeviceLibrary";
+import { Ellipsis, Smartphone } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AlertTriangle, Check, ChevronDown, Download, Folder, HardDrive, LoaderCircle, Pin, PinOff, RotateCw, Settings2, Sparkles, Square, Trash2 } from "lucide-react";
 import { api, type DownloadsResponse, type DownloadItem } from "../api";
@@ -11,7 +14,7 @@ import { handleVideoThumbnailError, videoThumbnail } from "../img";
 import { formatVideoDuration } from "../components/VideoCard";
 import Popconfirm from "../components/Popconfirm";
 import Tooltip from "../components/Tooltip";
-import { Alert, Badge, Button, Chip, EmptyState, IconButton, Input, PageHeader, RevealRegion, SectionHeader, Switch, Tabs } from "../components/ui";
+import { Alert, Badge, Button, Chip, Dialog, EmptyState, IconButton, Input, PageHeader, RevealRegion, SectionHeader, Switch, Tabs } from "../components/ui";
 import EmptyArt from "../components/illustrations/EmptyArt";
 import { PlaylistIcon } from "../components/PlaylistIcon";
 import { subscribeServerEvent } from "../serverEvents";
@@ -21,15 +24,6 @@ import RemovedDownloads from "../components/RemovedDownloads";
 import { DelayedSkeleton, SectionHeaderSkeleton } from "../components/LoadingState";
 
 const QUEUE_COLLAPSED_COUNT = 3;
-
-function formatBytes(bytes: number | null | undefined): string {
-  if (bytes == null || bytes <= 0) return "";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let value = bytes;
-  let i = 0;
-  while (value >= 1024 && i < units.length - 1) { value /= 1024; i++; }
-  return `${value >= 100 ? Math.round(value) : value.toFixed(1)} ${units[i]}`;
-}
 
 // downloads timestamps come from SQLite's datetime('now') — UTC without a
 // timezone marker, so tag them before handing to the Intl-based formatter.
@@ -105,7 +99,13 @@ export default function DownloadsPage({ shortsEnabled }: { shortsEnabled: boolea
   const [queueExpanded, setQueueExpanded] = useState(false);
   const [cancellingQueue, setCancellingQueue] = useState(false);
   const [showAllProfiles, setShowAllProfiles] = useState(false);
-  const [libraryFilter, setLibraryFilter] = useState<"all" | "kept">("all");
+  const phone = useLibrary();
+  const mirror = useMirror();
+  const owner = currentOwner();
+  const [more, setMore] = useState<{ item?: DownloadItem; entry?: Entry }>();
+  const [phoneError, setPhoneError] = useState("");
+  const libraryFilter = searchParams.get("filter") ?? "all";
+  const setLibraryFilter = (filter: string) => setSearchParams(filter === "all" ? {} : { filter }, { replace: true });
   const [libraryQuery, setLibraryQuery] = useState("");
   const [expandedPlaylists, setExpandedPlaylists] = useState<Set<string>>(() => new Set());
   const requestedView = searchParams.get("view");
@@ -196,7 +196,12 @@ export default function DownloadsPage({ shortsEnabled }: { shortsEnabled: boolea
     || item.channel_title.toLocaleLowerCase(language).includes(normalizedQuery)
     || item.playlists.some((playlist) => playlist.name.toLocaleLowerCase(language).includes(normalizedQuery)));
   const keptItems = matchingDoneItems.filter((item) => item.pinned === 1 || item.playlist_protected === 1);
-  const displayedDoneItems = libraryFilter === "kept" ? keptItems : matchingDoneItems;
+  const phoneById = new Map(phone.map(entry => [entry.id, entry]));
+  const phoneFor = (item: DownloadItem) => item.user_id === owner?.id ? phoneById.get(item.video_id) : undefined;
+  const serverIds = new Set(visibleDownloads.filter(item => item.user_id === owner?.id).map(item => item.video_id));
+  const matches = (entry: Entry) => `${entry.title} ${entry.channel}`.toLocaleLowerCase(language).includes(normalizedQuery);
+  const phoneOnly = libraryFilter === "server" || libraryFilter === "kept" ? [] : phone.filter(e => !serverIds.has(e.id) && matches(e));
+  const displayedDoneItems = libraryFilter === "kept" ? keptItems : matchingDoneItems.filter(item => libraryFilter !== "phone" || phoneFor(item) || mirror.transfers[item.video_id] && item.user_id === owner?.id);
   const keptGroups = libraryFilter === "kept" ? (() => {
     const groups = new Map<string, { id: number | string | null; name: string; icon: string; items: DownloadItem[] }>();
     for (const item of keptItems) {
@@ -210,7 +215,8 @@ export default function DownloadsPage({ shortsEnabled }: { shortsEnabled: boolea
     }
     return [...groups.values()];
   })() : [];
-  const visibleQueue = queueExpanded ? queueItems : queueItems.slice(0, QUEUE_COLLAPSED_COUNT);
+  const filteredQueue = queueItems.filter(item => libraryFilter !== "phone" || phoneFor(item));
+  const visibleQueue = queueExpanded ? filteredQueue : filteredQueue.slice(0, QUEUE_COLLAPSED_COUNT);
 
   const togglePlaylist = (key: string) => {
     setExpandedPlaylists((current) => {
@@ -222,6 +228,7 @@ export default function DownloadsPage({ shortsEnabled }: { shortsEnabled: boolea
   };
 
   const renderRow = (item: DownloadItem, keyPrefix = "") => {
+    const entry = phoneFor(item);
     const progress = data.active?.video_id === item.video_id ? data.active.percent : null;
     return (
       <div key={`${keyPrefix}${item.user_id}:${item.video_id}`} className={`dl-row dl-row--${item.status}`}>
@@ -237,7 +244,7 @@ export default function DownloadsPage({ shortsEnabled }: { shortsEnabled: boolea
             <span className={`dl-status dl-status--${item.status}`}>
               {item.status === "downloading" && <LoaderCircle className="spin" size={11} />}
               {item.status === "done" && <Check size={12} />}
-              {t(STATUS_KEYS[item.status] ?? "downloadQueued")}
+              {item.status === "done" ? entry?.bytes ? "Phone + server" : "Server" : t(STATUS_KEYS[item.status] ?? "downloadQueued")}
               {progress != null && ` ${Math.floor(progress)}%`}
             </span>
             {item.size_bytes != null && <span>{formatBytes(item.size_bytes)}</span>}
@@ -259,26 +266,13 @@ export default function DownloadsPage({ shortsEnabled }: { shortsEnabled: boolea
           )}
         </div>
         <div className="dl-actions">
-          <SaveButton video={item} />
+          {entry ? <PhoneActions entry={entry} /> : <SaveButton video={item} />}
           {item.status === "error" && (
             <Tooltip text={t("downloadRetry")}>
               <IconButton label={t("downloadRetry")} onClick={() => retry(item)}><RotateCw /></IconButton>
             </Tooltip>
           )}
-          {item.status === "done" && (
-            <Tooltip text={item.pinned === 1 ? t("downloadUnpin") : t("downloadPin")}>
-              <IconButton
-                label={item.pinned === 1 ? t("downloadUnpin") : t("downloadPin")}
-                variant={item.pinned === 1 ? "secondary" : "ghost"}
-                onClick={() => togglePin(item)}
-              >
-                {item.pinned === 1 ? <Pin fill="currentColor" /> : <PinOff />}
-              </IconButton>
-            </Tooltip>
-          )}
-          <Popconfirm message={t("downloadRemoveConfirm")} onConfirm={() => remove(item)}>
-            <IconButton label={t("downloadRemove")} variant="danger"><Trash2 /></IconButton>
-          </Popconfirm>
+          <IconButton label={`More actions for ${item.title}`} variant="ghost" onClick={() => setMore({ item, entry })}><Ellipsis /></IconButton>
         </div>
       </div>
     );
@@ -296,7 +290,7 @@ export default function DownloadsPage({ shortsEnabled }: { shortsEnabled: boolea
           <HardDrive size={15} />
           <div className="dl-storage-info">
             <span>
-              {formatBytes(data.stats.bytes) || "0 B"} / {formatBytes(data.stats.cap_bytes)}
+              Server · {formatBytes(data.stats.bytes) || "0 B"} / {formatBytes(data.stats.cap_bytes)}
             </span>
             <div className="dl-storage-bar">
               <div className="dl-storage-fill" style={{ width: `${usedFrac * 100}%` }} />
@@ -306,6 +300,26 @@ export default function DownloadsPage({ shortsEnabled }: { shortsEnabled: boolea
       </div>} />
 
       {viewTabs}
+
+      {owner && <div className="dl-phone-tools">
+        <Link to="/companion?tab=downloads"><Smartphone size={17} /> Phone · {formatBytes(phone.reduce((n, e) => n + (e.bytes ?? 0), 0)) || "0 B"}</Link>
+        <Button variant="ghost" leadingIcon={<RotateCw />} onClick={() => { refreshMirror(); void syncLibrary(true); load(); }}>Sync now</Button>
+      </div>}
+      {(mirror.error || phoneError) && <p role="alert">{phoneError || mirror.error}</p>}
+      <Dialog open={!!more} onOpenChange={() => setMore(undefined)} title="Download actions" closeLabel="Close">
+        <div className="device-conflict"><strong>{more?.item?.title ?? more?.entry?.title}</strong>
+          {more?.entry && <Button disabled={!!more.entry.pending || watchingId() === more.entry.id} leadingIcon={<Trash2 />} onClick={() => {
+            setPhoneError("");
+            void removeEntry(more.entry!).catch(() => setPhoneError("Could not remove phone copy. Try again."));
+            setMore(undefined);
+          }}>{watchingId() === more.entry.id ? "Close player before removing" : more.entry.pending ? "Sync progress before removing" : more.entry.bytes ? "Remove phone copy only" : "Cancel phone transfer"}</Button>}
+          {more?.item?.status === "done" && <Button leadingIcon={more.item.pinned ? <PinOff /> : <Pin />} onClick={() => { togglePin(more.item!); setMore(undefined); }}>
+            {more.item.pinned ? t("downloadUnpin") : t("downloadPin")} · Server</Button>}
+          {more?.item && <Popconfirm message={t("downloadRemoveConfirm")} onConfirm={() => { remove(more.item!); setMore(undefined); }}>
+            <Button variant="danger" leadingIcon={<Trash2 />}>Remove from server</Button>
+          </Popconfirm>}
+        </div>
+      </Dialog>
 
       {!data.enabled && (
         <Alert className="dl-alert-layout" variant="warning" icon={<AlertTriangle />}>{t("downloadsDisabled")}</Alert>
@@ -319,20 +333,20 @@ export default function DownloadsPage({ shortsEnabled }: { shortsEnabled: boolea
 
       {view === "automation" && <DownloadAutomation key="automation" shortsEnabled={shortsEnabled} />}
       {view === "configuration" && <DownloadConfiguration key="configuration" shortsEnabled={shortsEnabled} />}
-      {view === "library" && (queueItems.length === 0 && doneItems.length === 0 ? (
+      {view === "library" && (queueItems.length === 0 && doneItems.length === 0 && !phone.length ? (
         <>
           <EmptyState art={<EmptyArt scene="noDownloads" />} title={t("downloadsEmptyTitle")} description={t("downloadsEmpty")} />
           <RemovedDownloads shortsEnabled={shortsEnabled} />
         </>
       ) : (
         <>
-          {queueItems.length > 0 && (
+          {filteredQueue.length > 0 && (
             <section className="dl-section">
               <SectionHeader title={t("downloadsSectionQueue")} actions={data.scope === "mine" && <Popconfirm message={t("downloadsCancelAllConfirm")} confirmLabel={t("downloadsCancelAll")} onConfirm={cancelQueue}><Button size="sm" variant="danger" disabled={cancellingQueue} leadingIcon={<Square />}>{cancellingQueue ? t("downloadsCancellingAll") : t("downloadsCancelAll")}</Button></Popconfirm>} />
               <div className="dl-list">
                 {visibleQueue.map((item) => renderRow(item))}
               </div>
-              {queueItems.length > QUEUE_COLLAPSED_COUNT && (
+              {filteredQueue.length > QUEUE_COLLAPSED_COUNT && (
                 <Button variant="ghost" className="dl-expand" onClick={() => setQueueExpanded((v) => !v)} aria-expanded={queueExpanded}>
                   <ChevronDown className={`dl-expand-chevron${queueExpanded ? " open" : ""}`} size={15} />
                   {queueExpanded
@@ -343,17 +357,20 @@ export default function DownloadsPage({ shortsEnabled }: { shortsEnabled: boolea
             </section>
           )}
 
-          {doneItems.length > 0 && (
+          {(doneItems.length > 0 || phone.length > 0) && (
             <section className="dl-section">
               <SectionHeader title={t("downloadsSectionDone")} />
               <div className="dl-library-tools">
                 <div className="dl-library-filters" aria-label={t("downloadsLibraryFilter")}>
                   <Chip active={libraryFilter === "all"} onClick={() => setLibraryFilter("all")}>{t("downloadsAll")}</Chip>
+                  {owner && <Chip active={libraryFilter === "phone"} onClick={() => setLibraryFilter("phone")}>On phone</Chip>}
+                  <Chip active={libraryFilter === "server"} onClick={() => setLibraryFilter("server")}>On server</Chip>
                   <Chip active={libraryFilter === "kept"} onClick={() => setLibraryFilter("kept")}>{t("downloadsKept")}</Chip>
                 </div>
                 <Input size="sm" className="dl-library-search" aria-label={t("downloadsSearch")} placeholder={t("downloadsSearch")} value={libraryQuery} onChange={(event) => setLibraryQuery(event.target.value)} />
               </div>
-              {displayedDoneItems.length === 0 ? (
+              {phoneOnly.map(entry => <PhoneDownloadRow key={entry.key} entry={entry} onMore={() => setMore({ entry })} />)}
+              {displayedDoneItems.length === 0 && !phoneOnly.length ? (
                 <EmptyState compact icon={<Pin />} title={t(libraryFilter === "kept" ? "downloadsNoKept" : "downloadsNoMatches")} />
               ) : libraryFilter === "kept" ? keptGroups.map((group) => {
                 const groupKey = group.id == null ? "none" : String(group.id);

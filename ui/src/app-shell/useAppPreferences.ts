@@ -10,6 +10,9 @@ import { applySurfaceTint } from "../surfaceTint";
 import { applyUiFont } from "../uiFonts";
 import { setSeasonalPreferences } from "../seasonalTheme";
 import { applyWatchedStyle, parseWatchedStyle } from "../watchedStyle";
+import { currentOwner } from "../device/library";
+import { saveFeedPreferences } from "../device/feedSnapshot";
+import { feedOptions } from "../pages/feedLayout";
 const DEFAULT_PROFILE_PERMISSIONS: ProfilePermissions = {
   profile_id: 0,
   group_id: 0,
@@ -57,7 +60,12 @@ export function useAppPreferences() {
     }).catch(() => {}).finally(() => setSettingsReady(true));
   }, []);
 
-  const feedSort: "published" | "arrival" = appSettings?.feed_sort === "arrival" ? "arrival" : "published";
+  const feed = feedOptions(appSettings);
+  const { feedSort } = feed;
+  const [uuid] = useState(() => currentOwner()?.uuid);
+  useEffect(() => {
+    if (appSettings && uuid && currentOwner()?.uuid === uuid) saveFeedPreferences(uuid, appSettings);
+  }, [appSettings, uuid]);
   const changeFeedSort = useCallback((next: "published" | "arrival") => {
     setAppSettings((current) => current ? { ...current, feed_sort: next } : current);
     queueSettingWrite("feed_sort", { feed_sort: next }, { onError: () => loadSettings(true) });
@@ -107,7 +115,7 @@ export function useAppPreferences() {
     appName,
     appSettings,
     changeFeedSort,
-    feedSort,
+    feed,
     navConfig,
     profilePermissions,
     ready: settingsReady && permissionsReady,

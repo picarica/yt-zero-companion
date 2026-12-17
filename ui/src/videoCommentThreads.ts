@@ -5,6 +5,18 @@ export interface VideoCommentThread {
   replies: VideoCommentThread[];
 }
 
+/** Keep a bad cached row or a remote avatar from interfering with offline playback. */
+export function savedCommentRows(rows: unknown): VideoComment[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.flatMap(row => {
+    if (!row || typeof row.id !== "string" || typeof row.text !== "string" || typeof row.author !== "string") return [];
+    return [{ ...row, authorThumbnail: null, authorUrl: null,
+      timestamp: Number.isFinite(row.timestamp) && Math.abs(row.timestamp) <= 8.64e12 ? row.timestamp : null,
+      timeText: typeof row.timeText === "string" ? row.timeText : null,
+      likeCount: Number.isFinite(row.likeCount) ? row.likeCount : 0 }];
+  });
+}
+
 export function buildVideoCommentThreads(comments: VideoComment[], sort: VideoCommentSort): VideoCommentThread[] {
   const byId = new Map<string, VideoCommentThread>();
   const ordered: VideoCommentThread[] = [];

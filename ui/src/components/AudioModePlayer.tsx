@@ -10,6 +10,7 @@ import type { WatchPlayerHandle } from "../playerHandle";
 import { Button } from "./ui";
 import { useAudioMediaSource } from "./useAudioMediaSource";
 import { useAudioStallRecovery } from "./useAudioStallRecovery";
+import { useTransport } from "../device/transport";
 import "./LocalPlayer.css";
 import "./PlayerVolume.css";
 import "./AudioModePlayer.css";
@@ -83,6 +84,7 @@ const AudioModePlayer = forwardRef<WatchPlayerHandle, {
 }, ref) {
   const { t } = useI18n();
   const audioRef = useRef<HTMLAudioElement>(null);
+  useTransport(audioRef, title, channelTitle);
   const playButtonRef = useRef<HTMLButtonElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const volumeControlRef = useRef<HTMLDivElement>(null);

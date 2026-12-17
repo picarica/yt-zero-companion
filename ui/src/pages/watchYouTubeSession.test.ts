@@ -74,6 +74,7 @@ describe("watch YouTube iframe ownership", () => {
     session.update(target("room", { autoplay: false, startSeconds: 12 }));
     expect(p.calls).toEqual([{ action: "cue", value: { videoId: "room", startSeconds: 12 } }]);
     session.dispose();
+    expect(p.calls.slice(-2)).toEqual([{ action: "pause" }, { action: "destroy" }]);
     expect(p.calls[p.calls.length - 1]).toEqual({ action: "destroy" });
     expect(session.player).toBe(null);
     expect(session.ownsPlayback()).toBe(false);

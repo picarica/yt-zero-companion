@@ -67,8 +67,8 @@
      actions and description below retain the content padding. */
   body:not(.cinema) .cinema-player-wrap {
     margin-top: -14px;
-    margin-right: calc(-14px - var(--safe-right));
-    margin-left: calc(-14px - var(--safe-left));
+    margin-right: calc(-8px - var(--safe-right));
+    margin-left: calc(-8px - var(--safe-left));
   }
   body:not(.cinema) .watch-player-shell {
     width: 100%;
@@ -1001,7 +1001,8 @@ body.cinema .watch-layout.theater .watch-actions .ui-button--secondary:not(.ui-p
 }
 .related-card-actions .action-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.2); }
 .related-card-actions .action-btn.active { color: #0f0f0f; background: var(--accent); }
-.watch-speed-popover { min-width: 132px; }
+.ui-floating-popover__content.watch-speed-popover { padding: 6px; max-height: min(420px, 40dvh); overflow-y: auto; }
+.watch-speed-menu .ui-menu__item { min-height: 44px; }
 .watch-schedule-anchor { position: relative; }
 .watch-schedule-popover { min-width: 162px; padding: 7px; }
 .watch-more-popover { min-width: 240px; }

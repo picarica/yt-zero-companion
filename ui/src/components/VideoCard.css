@@ -209,7 +209,18 @@
   overflow: visible;
   pointer-events: none;
 }
-.video-card .thumb-card-status-badges .thumb-dl-badge { inset: auto; position: static; }
+.video-card .thumb-card-status-badges :is(.thumb-dl-badge, .phone-badge) {
+  position: static;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 4px;
+  background: #111e;
+  color: white;
+  border-radius: 6px;
+  pointer-events: none;
+}
 
 .video-card .thumb-ta-badge {
   align-items: center;

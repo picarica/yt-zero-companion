@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import "./SettingsPage.css";
+import { currentOwner } from "../device/library";
 import { useSettingsPageController } from "./useSettingsPageController";
 import { SettingsDisplayView } from "../components/settings/SettingsDisplayView";
 import { createPortal } from "react-dom";
@@ -306,7 +307,7 @@ export default function SettingsPage({ showToast }: { showToast: (m: string) => 
   };
 
   if (!settingsReady) return <>
-    <PageHeader title={t("settingsTitle")} />
+    <PageHeader className="settings-page-header" title={t("settingsTitle")} />
     {settingsLoadError
       ? <SettingsSection><Alert variant="danger" title={t("error")}>{settingsLoadError}</Alert><FormActions><Button onClick={() => void loadSettingsState()}>{t("reload")}</Button></FormActions></SettingsSection>
       : <SettingsLoadingState view={currentSettingsView} />}
@@ -315,8 +316,13 @@ export default function SettingsPage({ showToast }: { showToast: (m: string) => 
   return (
     <>
       <PageHeader
+        className="settings-page-header"
         title={t("settingsTitle")}
-        actions={<><SettingsSearch groups={settingsNavGroups} pluginSettings={pluginSettings} plugins={plugins} t={t} onNavigate={setSettingsView} onOpenPlugin={(pluginId, settingKey) => { setPluginSettingsModalId(pluginId); setPluginSearchTarget(settingKey ?? null); }} />{canManageArea("imports") && <ButtonLink to="/import" leadingIcon={<FolderUp size={16} />}>{t("importDataButton")}</ButtonLink>}</>}
+        actions={<>
+          <SettingsSearch groups={settingsNavGroups} pluginSettings={pluginSettings} plugins={plugins} t={t} onNavigate={setSettingsView} onOpenPlugin={(pluginId, settingKey) => { setPluginSettingsModalId(pluginId); setPluginSearchTarget(settingKey ?? null); }} />
+          {canManageArea("imports") && <ButtonLink to="/import" leadingIcon={<FolderUp size={16} />}>{t("importDataButton")}</ButtonLink>}
+          {currentOwner() && <ButtonLink to="/companion" leadingIcon={<SlidersHorizontal />}>Companion settings</ButtonLink>}
+        </>}
       />
 
       {childLock.enabled && !childLock.locked && !isPrimary && (

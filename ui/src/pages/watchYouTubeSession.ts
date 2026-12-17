@@ -82,6 +82,7 @@ export class WatchYouTubeSession {
   dispose(): void {
     this.ready = false;
     this.target = null;
+    try { this.player?.pauseVideo(); } catch {}
     try { this.player?.destroy(); } catch {}
     this.player = null;
     this.loaded = null;

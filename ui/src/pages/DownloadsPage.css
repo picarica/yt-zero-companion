@@ -80,7 +80,8 @@
 .dl-info { display: flex; flex: 1; flex-direction: column; gap: 5px; min-width: 0; }
 .dl-title {
   display: -webkit-box;
-  font-size: 14px;
+  font-size: calc(14px * var(--phone-scale, 1));
+  overflow-wrap: anywhere;
   font-weight: 500;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -88,7 +89,7 @@
   overflow: hidden;
 }
 .dl-title:hover { color: var(--accent); }
-.dl-meta { align-items: center; color: var(--text-2); display: flex; flex-wrap: wrap; font-size: 12px; gap: 10px; }
+.dl-meta { align-items: center; color: var(--text-2); display: flex; flex-wrap: wrap; font-size: calc(12px * var(--phone-scale, 1)); overflow-wrap: anywhere; gap: 5px 9px; }
 .dl-profile { align-items: center; color: var(--text); display: inline-flex; font-weight: 600; gap: 5px; }
 .dl-profile i { border-radius: 50%; height: 7px; width: 7px; }
 .dl-channel:hover { color: var(--text); }
@@ -100,12 +101,27 @@
 .dl-progress { background: var(--surface-2); border-radius: 2px; height: 4px; max-width: 420px; overflow: hidden; }
 .dl-progress-fill { background: var(--accent); height: 100%; transition: width 0.6s ease; }
 .dl-error { color: #ff6b76; font-size: 11.5px; max-width: 560px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dl-actions { display: flex; flex-shrink: 0; gap: 6px; }
+.dl-actions, .dl-phone, .dl-phone-tools, .dl-phone-tools a { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dl-phone, .dl-phone-tools a { color: var(--accent); min-height: 48px; font-weight: 600; }
+.dl-phone-tools { justify-content: space-between; margin-block: 8px; }
+.dl-actions .ui-button { min-height: 48px; }
+.dl-actions .ui-button--icon { min-width: 48px; margin-left: auto; }
+.dl-actions small { color: var(--text-2); }
+.dl-meta > * { min-width: 0; }
 
-@media (max-width: 600px) {
-  .dl-thumb { width: 110px; }
-  .dl-row { flex-wrap: wrap; }
+@media (max-width: 900px) {
+  .dl-thumb { width: 100%; }
+  .dl-row { display: grid; grid-template-columns: minmax(0, 30%) minmax(0, 1fr); align-items: start; padding: 12px; gap: 10px; }
+  .dl-title { -webkit-line-clamp: 4; }
+  .dl-actions { grid-column: 1 / -1; border-top: 1px solid var(--surface-2); }
+  .dl-storage-info { min-width: 0; }
+  .dl-header-actions { gap: 8px; justify-content: flex-start; }
+  .dl-page-tabs { max-width: 100%; overflow-x: auto; }
+  .dl-library-filters button { min-height: 44px; }
   .dl-library-search { max-width: none; width: 100%; }
+}
+@media (max-width: 349px) {
+  .dl-row { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---------- loading skeleton ---------- */

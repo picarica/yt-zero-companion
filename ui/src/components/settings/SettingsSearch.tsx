@@ -9,17 +9,19 @@ import "./SettingsSearch.css";
 export function SettingsSearch({
   groups,
   pluginSettings,
-  plugins,
+  plugins = [],
+  extraEntries = [],
   t,
   onNavigate,
   onOpenPlugin,
 }: {
   groups: SettingsNavGroup<string>[];
-  pluginSettings: Record<string, PluginSettingsResponse>;
-  plugins: PluginManifest[];
+  pluginSettings?: Record<string, PluginSettingsResponse>;
+  plugins?: PluginManifest[];
+  extraEntries?: SettingsSearchEntry[];
   t: (key: I18nKey) => string;
   onNavigate: (view: string) => void;
-  onOpenPlugin: (pluginId: string, settingKey?: string) => void;
+  onOpenPlugin?: (pluginId: string, settingKey?: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -33,15 +35,15 @@ export function SettingsSearch({
     const sectionLabels = new Map(navEntries.map((entry) => [entry.view, entry.label]));
     const pluginEntries: SettingsSearchEntry[] = sectionLabels.has("plugins") ? plugins.flatMap((plugin) => [
       { id: `plugin:${plugin.id}`, view: "plugins", label: plugin.name, description: plugin.description, section: String(sectionLabels.get("plugins")), pluginId: plugin.id },
-      ...(pluginSettings[plugin.id]?.definitions ?? []).map((definition) => ({ id: `plugin:${plugin.id}:${definition.key}`, view: "plugins", label: definition.label, description: definition.description, section: plugin.name, pluginId: plugin.id, settingKey: definition.key })),
+      ...(pluginSettings?.[plugin.id]?.definitions ?? []).map((definition) => ({ id: `plugin:${plugin.id}:${definition.key}`, view: "plugins", label: definition.label, description: definition.description, section: plugin.name, pluginId: plugin.id, settingKey: definition.key })),
     ]) : [];
-    return [...navEntries, ...staticSettingsSearchEntries(t, sectionLabels), ...pluginEntries];
-  }, [groups, pluginSettings, plugins, t]);
+    return [...navEntries, ...staticSettingsSearchEntries(t, sectionLabels), ...pluginEntries, ...extraEntries];
+  }, [groups, pluginSettings, plugins, t, extraEntries]);
   const results = useMemo(() => filterSettingsSearchEntries(entries, query), [entries, query]);
 
   const select = (entry: SettingsSearchEntry) => {
     onNavigate(entry.view);
-    if (entry.pluginId) onOpenPlugin(entry.pluginId, entry.settingKey);
+    if (entry.pluginId) onOpenPlugin?.(entry.pluginId, entry.settingKey);
     setOpen(false);
     setQuery("");
   };
@@ -61,7 +63,12 @@ export function SettingsSearch({
           aria-expanded={open && Boolean(query)}
           role="searchbox"
           onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
-          onKeyDown={(event) => { if (event.key === "Enter" && results[0]) select(results[0]); }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && open && results[0]) {
+              event.currentTarget.blur();
+              select(results[0]);
+            }
+          }}
         />
       </InputGroup>
     </div>}

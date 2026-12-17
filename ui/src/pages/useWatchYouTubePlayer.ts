@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type MutableRefObject, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject, type RefObject } from "react";
 import { BRIDGE_REVISION_EMBED_FRAME_REUSE, enhanceExtensionRevision } from "../enhanceBridge";
 import { applyPendingIframeCaptions, clearPendingIframeCaptions, setIframeCaptions } from "../iframeCaptions";
 import type { WatchPlayerHandle } from "../playerHandle";
@@ -50,7 +50,7 @@ export function useWatchYouTubePlayer(options: WatchYouTubePlayerOptions): { own
     return revision > 0 && revision < BRIDGE_REVISION_EMBED_FRAME_REUSE ? options.target?.videoId ?? "" : "";
   }, [options.target?.videoId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const wrap = options.wrapRef.current;
     if (!options.enabled || !wrap) return;
     // The iframe's `src` keeps the first video, so the current one is published for the browser

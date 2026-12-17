@@ -1,17 +1,31 @@
-import { useCallback, useEffect, useState } from "react";
-import { Navigate, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { ArrowRight, Clock, History, Home, ListVideo, Play, Smartphone } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { Navigate, NavLink, useLocation } from "react-router-dom";
+import { ArrowRight, Play } from "lucide-react";
 import App from "../App";
 import type { AuthStatus, Profile } from "../api";
 import { invalidatePageGets } from "../apiHttp";
+import { subscribe } from "../events";
 import AppBootstrap from "../app-shell/AppBootstrap";
 import { Button, Input } from "../components/ui";
-import { currentOwner, forgetSession, savedOwner, setSession, useEntry, useLibrary } from "./library";
+import { currentOwner, forgetSession, getEntry, refreshMirror, savedOwner, setSession, useEntry, useLibrary } from "./library";
+import { playbackHandoff, type Handoff } from "./transport";
+import { destinations, parsePreferences, usePreferences, type Tab } from "./preferences";
+import { listen, send } from "./native";
+import { subscribeServerEvent } from "../serverEvents";
+import { tabIcons } from "./tabIcons";
 import { clocksMatch } from "./reconcile";
 import { DeviceLibrary, DevicePlayer } from "./DeviceLibrary";
+import { FloatingPlayer, WatchSurface, usePicture, type Dock } from "./FloatingPlayer";
+import { OfflineFeed } from "./OfflineFeed";
+import { offlinePage } from "./offlineCatalog";
 import "./Companion.css";
+import "./Eink.css";
 
 const setup = location.origin === "https://setup.invalid";
+const lastProfile = !setup && savedOwner();
+if (lastProfile && parsePreferences(localStorage.getItem(`companion:prefs:${lastProfile.uuid}`)).eink) {
+  document.documentElement.classList.add("phone-eink");
+}
 type Mode = "loading" | "offline" | "online" | "login";
 
 function Setup() {
@@ -28,7 +42,7 @@ function Setup() {
   }}>
     <span className="logo-mark"><Play fill="currentColor" /></span>
     <h1>YT Zero <span>Companion</span></h1>
-    <p>Connect to your home server to sign in and choose videos for offline viewing.</p>
+    <p>Sign in to sync subscriptions and copy your server downloads on Wi-Fi. You can change this in Companion settings.</p>
     <label htmlFor="server">Server address</label>
     <Input id="server" value={address} onChange={event => { setAddress(event.target.value); setError(false); }}
       autoCapitalize="none" autoCorrect="off" inputMode="url" placeholder="https://video.example.org" required />
@@ -37,15 +51,19 @@ function Setup() {
   </form></main>;
 }
 
+const CompanionSettings = lazy(() => import("./CompanionSettings"));
 function Tabs() {
   const items = useLibrary();
+  const { tabs, labels } = usePreferences();
+  const visible: Tab[] = currentOwner() ? tabs : ["/", "/subscriptions", "/watchlist", "/history"];
   const attention = items.some(e => e.conflict || e.syncError || e.error);
   return <nav className="device-tabs" aria-label="Main">
-    <NavLink to="/" end><Home />Feed</NavLink>
-    <NavLink to="/subscriptions"><ListVideo />Subscriptions</NavLink>
-    <NavLink to="/watchlist"><Clock />Scheduled</NavLink>
-    <NavLink to="/history"><History />History</NavLink>
-    {currentOwner() && <NavLink to="/device"><Smartphone />On device{attention && <i aria-label="Needs attention" />}</NavLink>}
+    {visible.map(to => {
+      const Icon = tabIcons[to];
+      return <NavLink key={to} to={to} end={to === "/"} aria-label={destinations[to]}><Icon />
+        {labels && <span>{destinations[to]}</span>}{to === "/downloads" && attention && <i aria-label="Needs attention" />}
+      </NavLink>;
+    })}
   </nav>;
 }
 
@@ -62,14 +80,49 @@ async function probe<T>(path: string, signal: AbortSignal) {
 function ConnectedApp() {
   const [mode, setMode] = useState<Mode>("loading");
   const [checking, setChecking] = useState(false);
-  const { pathname } = useLocation();
-  const navigate = useNavigate();
+  const here = useLocation();
+  const { pathname, search, key } = here;
+  const prefs = usePreferences();
   const [retry, setRetry] = useState(0);
   const checkNow = useCallback(() => setRetry(n => n + 1), []);
   const watching = pathname.match(/^\/watch\/([\w-]+)/)?.[1];
-  const saved = useEntry(watching ?? "");
-  const localId = pathname.match(/^\/device\/([\w-]+)$/)?.[1];
-  const local = useEntry(localId ?? "");
+  const [floating, setFloating] = useState<Dock>();
+  const owner = currentOwner()?.uuid;
+  const saved = useEntry(watching ?? floating?.id ?? "");
+  const picture = floating && floating.owner === owner && (!watching || key === floating.route.key) &&
+    !pathname.startsWith("/shorts") && (floating.local ? saved?.bytes : mode === "online") ? floating : undefined;
+  const dock = picture?.pinned ? picture : undefined;
+  useLayoutEffect(() => { if (!picture && floating) setFloating(undefined); }, [picture, floating]);
+  usePicture(picture, setFloating);
+  const [handoff, setHandoff] = useState<{ entry: string; mode: Handoff }>();
+  useLayoutEffect(() => { setHandoff(undefined); }, [key]);
+  const [route, setRoute] = useState({ key: "", local: false });
+  const params = new URLSearchParams(search);
+  const local = dock ? dock.local : !!watching && !!saved?.bytes && (mode === "offline" || (key === route.key ? route.local :
+    !!saved.pending || params.has("phone") || (prefs.localFirst && !params.has("room") && !params.has("server"))));
+  useLayoutEffect(() => {
+    if (mode !== "loading" && (key !== route.key || local !== route.local)) setRoute({ key, local });
+  }, [key, mode, local, route]);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty("--phone-scale", String(prefs.size / 100));
+    root.classList.toggle("phone-large", prefs.largeControls);
+    if (mode !== "loading") root.classList.toggle("phone-eink", prefs.eink);
+  }, [prefs, mode]);
+  useEffect(() => {
+    if (mode === "loading") return;
+    const apply = () => send("appearance", { eink: prefs.eink });
+    apply();
+    return listen(({ type }) => { if (type === "ready") apply(); });
+  }, [prefs.eink, mode]);
+  useEffect(() => {
+    if (mode !== "online" || !currentOwner()) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = () => { clearTimeout(timer); timer = setTimeout(() => refreshMirror(), 2000); };
+    const stop = [subscribeServerEvent("downloads", refresh), subscribeServerEvent("channel-sync", refresh),
+      subscribe("phone-comments-changed", refresh), subscribe("player-settings-changed", refresh)];
+    return () => { clearTimeout(timer); stop.forEach(fn => fn()); };
+  }, [mode]);
 
   useEffect(() => {
     let active = true;
@@ -82,6 +135,18 @@ function ConnectedApp() {
     };
     const offline = () => {
       running?.abort();
+      // Capture before the route swaps players, not from the last throttled progress write.
+      const wrap = document.querySelector<HTMLElement>(".watch-player[data-server-video]");
+      const media = wrap?.querySelector<HTMLMediaElement>(".lp-video, .audio-mode-media");
+      const entry = getEntry(wrap?.dataset.serverVideo ?? "");
+      const floatingVideo = !!wrap?.closest(".phone-dock");
+      if (media && entry?.bytes && !entry.pending && !entry.conflict && (floatingVideo || location.pathname.split("/")[2] === entry.id)) {
+        const mode = playbackHandoff(media);
+        if (mode) {
+          setHandoff({ entry: entry.key, mode });
+          if (floatingVideo) setFloating(current => current?.id === entry.id ? { ...current, local: true } : current);
+        }
+      }
       setSession(savedOwner(), false);
       change("offline");
     };
@@ -114,7 +179,13 @@ function ConnectedApp() {
         if (active) setChecking(false);
       }
     };
-    const foreground = () => { if (!document.hidden) void check(); };
+    let background = false;
+    const foreground = () => { if (!background && !document.hidden) void check(); };
+    const unlisten = listen(({ type, value }) => {
+      if (type !== "activity") return;
+      background = !value;
+      if (value) foreground();
+    });
     const interval = setInterval(foreground, 15000);
     window.addEventListener("offline", offline);
     window.addEventListener("online", check);
@@ -122,6 +193,7 @@ function ConnectedApp() {
     if (navigator.onLine) void check(); else offline();
     return () => {
       active = false;
+      unlisten();
       running?.abort();
       clearInterval(interval);
       window.removeEventListener("offline", offline);
@@ -130,23 +202,29 @@ function ConnectedApp() {
     };
   }, [retry]);
 
-  useEffect(() => {
-    if (mode === "offline" && !localId && pathname !== "/device") {
-      navigate(saved?.bytes ? `/device/${saved.id}` : "/device", { replace: true });
-    }
-  }, [mode, pathname, navigate, saved, localId]);
+  useLayoutEffect(() => {
+    if (local || mode === "offline" || pathname === "/companion" || pathname === "/settings") window.scrollTo(0, 0);
+  }, [pathname, local]);
 
   if (mode === "loading") return <AppBootstrap />;
   if (mode === "login") return <App />;
   const offline = mode === "offline";
-  const device = offline || pathname === "/device" || localId;
-  if (device && !offline && !currentOwner()) return <Navigate to="/" replace />;
-  if (saved?.pending && saved.bytes) return <Navigate to={`/device/${saved.id}`} replace />;
-  if (local?.bytes) return <DevicePlayer key={local.key} entry={local} offline={offline} />;
-  return <>
-    {device ? <DeviceLibrary offline={offline} retry={checkNow} checking={checking} /> : <App />}
-    {!offline && !watching && !pathname.startsWith("/shorts") && <Tabs />}
-  </>;
+  if (pathname === "/device") return <Navigate to="/downloads?filter=phone" replace />;
+  if (pathname === "/companion" && !currentOwner()) return <Navigate to="/downloads" replace />;
+  const page = offlinePage(pathname);
+  if (offline && currentOwner() && !(local && watching) && !page) return <Navigate to="/" replace />;
+  const enterPip = () => {
+    if (!watching || !owner || floating) return;
+    setFloating({ route: here, id: watching, owner, local, token: crypto.randomUUID(), pinned: false });
+  };
+  return <FloatingPlayer.Provider value={{ dock, enterPip }}>
+    {local && saved && <WatchSurface><DevicePlayer key={saved.key} entry={saved} offline={offline} handoff={handoff?.entry === saved.key ? handoff.mode : undefined} /></WatchSurface>}
+    {local && watching ? null : offline && currentOwner() && (page === "/companion" || page === "/settings") ?
+        <main className="content"><Suspense fallback={<AppBootstrap />}><CompanionSettings offline /></Suspense></main> :
+      !offline ? <App /> : !currentOwner() || page === "/downloads" ? <DeviceLibrary retry={checkNow} checking={checking} /> :
+      <OfflineFeed key={pathname} page={page ?? "/"} retry={checkNow} checking={checking} />}
+    {(!offline || currentOwner()) && (!watching || !prefs.hidePlaying) && !pathname.startsWith("/shorts") && <Tabs />}
+  </FloatingPlayer.Provider>;
 }
 
 export default function Companion() {

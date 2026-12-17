@@ -14,7 +14,7 @@ import { useDocumentTitle } from "../useDocumentTitle";
 import { parseVideoDurationSeconds } from "../components/VideoCard";
 import { img } from "../img";
 import { resolvePlayerKind, shouldFallbackToDirectStream, shouldLatchCompletedDownload, type WatchSourceMode } from "./watchPlayerMode";
-import { normalizeSponsorSegments } from "../sponsorblock";
+import { activeSponsorSkip, normalizeSponsorSegments } from "../sponsorblock";
 import { markYouTubeUrl } from "../youtubeUrl";
 import { DEFAULT_SCREENSHOT_FILENAME_TEMPLATE, parsePlayerScreenshotFormat } from "../playerScreenshot";
 import { dispatchEnhanceEvent, ENHANCE_BRIDGE_EVENTS, ENHANCE_BRIDGE_VERSION, parseEnhanceEventDetail, parseEnhancePlayerEvent, resolveEnhanceContentType, sendPlayerCommand, type EnhancePlayerState } from "../enhanceBridge";
@@ -25,7 +25,7 @@ import { sessionPlayQueueContext, useSessionPlayQueue } from "../sessionPlayQueu
 import { effectivePlaybackQueue } from "../sessionPlayQueuePlayback";
 import { isContinuousPlaylistQueue, playbackEndAction } from "../playlistPlayback";
 import { restoreSidebarVisibility } from "../app-shell/sidebarVisibility";
-import { canAutoArchiveVideo, isMissingVideoError, resolveShareTimestamp, resolveWatchPlayerTarget, resolveWatchRoutePreview } from "./watchRuntime";
+import { canAutoArchiveVideo, isMissingVideoError, reachedWatchThreshold, resolveShareTimestamp, resolveWatchPlayerTarget, resolveWatchRoutePreview } from "./watchRuntime";
 import { resolveWatchCaptions } from "./watchCaptions";
 import { useWatchYouTubePlayer } from "./useWatchYouTubePlayer";
 import { useWatchTogetherPlayback } from "./useWatchTogetherPlayback";
@@ -978,7 +978,7 @@ export function useWatchPageController(audioModeRequested: boolean = false) {
         wasPlaying = true;
         if (!isStream) {
           queueProgressWrite(activeVideoId, position, playerDuration);
-          if (!isIncognitoMode() && canAutoArchiveRef.current && playerDuration > 30 && position / playerDuration >= 0.9 && !archivedRef.current) {
+          if (!isIncognitoMode() && canAutoArchiveRef.current && reachedWatchThreshold(position, playerDuration) && !archivedRef.current) {
             archivedRef.current = true;
             queueProgressWrite(activeVideoId, playerDuration, playerDuration);
             flushProgressWrite(activeVideoId);
@@ -987,15 +987,12 @@ export function useWatchPageController(audioModeRequested: boolean = false) {
           }
         }
         if (!watchTogetherTransportLockedRef.current && !sbPausedRef.current) {
-          for (const seg of sbSegmentsRef.current) {
-            if (disabledSegsRef.current.has(seg.UUID)) continue;
-            if (position >= seg.segment[0] && position < seg.segment[1] - 0.3) {
-              const skippedSeconds = seg.segment[1] - position;
-              p?.seekTo?.(seg.segment[1], true);
-              showShortcutFeedback("sponsorblock", skippedSeconds, seg.category);
-              recordSponsorBlockSkip(activeVideoId, seg, skippedSeconds);
-              break;
-            }
+          const seg = activeSponsorSkip(sbSegmentsRef.current, position, disabledSegsRef.current);
+          if (seg) {
+            const skippedSeconds = seg.segment[1] - position;
+            p?.seekTo?.(seg.segment[1], true);
+            showShortcutFeedback("sponsorblock", skippedSeconds, seg.category);
+            recordSponsorBlockSkip(activeVideoId, seg, skippedSeconds);
           }
         }
       } catch {}

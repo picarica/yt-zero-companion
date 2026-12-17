@@ -45,7 +45,7 @@
 }
 .lp-big-play {
   position: absolute;
-  top: 50%;
+  top: min(50%, calc(100% - var(--lp-controls-buttons-height) - var(--lp-controls-timeline-height) - var(--lp-controls-bottom-padding) - 38px));
   left: 50%;
   transform: translate(-50%, -50%);
   width: 68px;
@@ -71,7 +71,24 @@
   transition: opacity 0.2s ease;
   pointer-events: none;
 }
-.lp-controls.visible { opacity: 1; pointer-events: auto; }
+.lp-controls.visible { opacity: 1; }
+.lp-controls.visible > :is(.lp-bar, .lp-buttons) { pointer-events: auto; }
+.lp-touch-seek {
+  position: absolute;
+  z-index: 4;
+  top: 30%;
+  transform: translate(-50%, -50%);
+  left: 24%;
+  padding: 6px 12px;
+  border: 1px solid white;
+  border-radius: 24px;
+  background: black;
+  color: white;
+  font-size: 18px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.lp-touch-seek--forward { left: 76%; }
 
 /* ---------- local player subtitles ---------- */
 .lp-subtitles {
@@ -316,6 +333,7 @@
 .lp-btn:hover { opacity: 1; background: rgba(255, 255, 255, 0.14); }
 .lp-btn.active { opacity: 1; background: rgba(255, 255, 255, 0.2); }
 .lp-time {
+  pointer-events: none;
   font-size: 12.5px;
   color: rgba(255, 255, 255, 0.95);
   margin-left: 8px;
@@ -327,4 +345,17 @@
   .lp-buttons { gap: 1px; }
   .lp-btn { width: 34px; }
   .lp-time { display: none; }
+}
+.phone-large .lp-root { --lp-controls-buttons-height: 48px; --lp-controls-timeline-height: 36px; }
+.phone-large .lp-root .lp-btn { width: 48px; height: 48px; flex-shrink: 0; }
+.phone-large .lp-root .lp-btn svg { width: 25px; height: 25px; }
+.phone-large .lp-root .lp-bar-track { height: 5px; }
+.phone-large .lp-root .lp-bar-knob { transform: translate(-50%, -50%); width: 15px; height: 15px; }
+@media (max-width: 680px) {
+  .lp-buttons .lp-time { position: absolute; display: block; bottom: calc(100% - 22px); margin-left: 0; background: #000c; padding: 3px 6px; border-radius: 4px; }
+  .lp-buttons { gap: 0; }
+  .lp-root .lp-buttons .lp-volume input { display: none; }
+  .lp-buttons .lp-exit-stream span { display: none; }
+  .lp-buttons .lp-spacer { min-width: 0; }
+  .phone-large .lp-root .lp-buttons .lp-btn { width: min(48px, 10vw); }
 }

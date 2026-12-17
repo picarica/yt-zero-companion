@@ -35,8 +35,7 @@ export function useVideoHlsSource({
     const media = mediaRef.current;
     if (!media) return;
     if (!active) {
-      // React commits the new progressive src before the previous HLS effect
-      // cleans up. Restore it after that cleanup on a same-element handoff.
+      // Attach only after commit: WebView can autoplay detached videos from abandoned React renders.
       if (media.getAttribute("src") !== src) {
         media.src = src;
         media.load();

@@ -415,11 +415,20 @@ export function FilterRuleGroups({ rules, channels, onSave, onRemove }: {
   );
 }
 
-export function SidebarNavEditor({ value, onChange, excludedKeys = new Set<string>() }: { value: NavConfigEntry[]; onChange: (next: NavConfigEntry[]) => void; excludedKeys?: ReadonlySet<string> }) {
+export function SidebarNavEditor({ value, onChange, excludedKeys = new Set<string>(), items, visibleLimit }: {
+  value: NavConfigEntry[];
+  onChange: (next: NavConfigEntry[]) => void;
+  excludedKeys?: ReadonlySet<string>;
+  items?: { to: string; label: string; icon: typeof Clock }[];
+  visibleLimit?: number;
+}) {
   const { t } = useI18n();
   const [dragKey, setDragKey] = useState<string | null>(null);
-  const byKey = new Map(NAV_ITEMS.map((i) => [i.to, i] as const));
+  const choices = items ?? NAV_ITEMS.map(item => ({ ...item, label: t(item.labelKey) }));
+  const byKey = new Map(choices.map(i => [i.to, i] as const));
   const displayedValue = value.filter((entry) => !excludedKeys.has(entry.key));
+  // A fixed-size bar stores only visible items; hidden destinations have no saved order.
+  const movableCount = visibleLimit == null ? displayedValue.length : displayedValue.filter(e => !e.hidden).length;
   const itemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const prevTops = useRef<Map<string, number>>(new Map());
   const flipAnims = useRef<Map<string, Animation>>(new Map());
@@ -448,7 +457,7 @@ export function SidebarNavEditor({ value, onChange, excludedKeys = new Set<strin
   });
 
   const move = (from: number, to: number) => {
-    if (to < 0 || to >= displayedValue.length || from === to) return;
+    if (to < 0 || to >= movableCount || from === to) return;
     const fromKey = displayedValue[from]?.key;
     const toKey = displayedValue[to]?.key;
     const actualFrom = value.findIndex((entry) => entry.key === fromKey);
@@ -474,6 +483,8 @@ export function SidebarNavEditor({ value, onChange, excludedKeys = new Set<strin
         const item = byKey.get(entry.key);
         if (!item) return null;
         const Icon = item.icon;
+        const movable = i < movableCount;
+        const action = (label: string) => items ? `${label} · ${item.label}` : label;
         return (
           <div key={entry.key} className="sidebar-order-row">
             {i === firstHidden && firstHidden > 0 && (
@@ -485,7 +496,7 @@ export function SidebarNavEditor({ value, onChange, excludedKeys = new Set<strin
             <div
               ref={(el) => { if (el) itemRefs.current.set(entry.key, el); else itemRefs.current.delete(entry.key); }}
               className={`sidebar-order-item${entry.hidden || entry.disabled ? " is-hidden" : ""}${entry.disabled ? " is-disabled" : ""}${dragKey === entry.key ? " dragging" : ""}`}
-              draggable
+              draggable={movable}
               onDragStart={(e) => { setDragKey(entry.key); e.dataTransfer.effectAllowed = "move"; }}
               onDragEnd={() => setDragKey(null)}
               onDragOver={(e) => {
@@ -500,22 +511,23 @@ export function SidebarNavEditor({ value, onChange, excludedKeys = new Set<strin
                 if ((from < i && past) || (from > i && !past)) move(from, i);
               }}
             >
-              <span className="sidebar-order-grip" aria-hidden="true"><GripVertical size={16} /></span>
+              {movable && <span className="sidebar-order-grip" aria-hidden="true"><GripVertical size={16} /></span>}
               <Icon size={17} className="sidebar-order-icon" />
-              <span className="sidebar-order-name">{t(item.labelKey)}</span>
+              <span className="sidebar-order-name">{item.label}</span>
               <div className="sidebar-order-actions">
-                <IconButton label={t("moveUp")} disabled={i === 0} onClick={() => move(i, i - 1)}>
+                {movable && <><IconButton label={action(t("moveUp"))} disabled={i === 0} onClick={() => move(i, i - 1)}>
                   <ChevronUp size={15} />
                 </IconButton>
-                <IconButton label={t("moveDown")} disabled={i === displayedValue.length - 1} onClick={() => move(i, i + 1)}>
+                <IconButton label={action(t("moveDown"))} disabled={i === movableCount - 1} onClick={() => move(i, i + 1)}>
                   <ChevronDown size={15} />
-                </IconButton>
-                <IconButton label={entry.hidden || entry.disabled ? t("showItem") : t("hideItem")} onClick={() => toggleHidden(entry.key)}>
+                </IconButton></>}
+                <IconButton label={action(entry.hidden || entry.disabled ? t("showItem") : t("hideItem"))}
+                  disabled={visibleLimit != null && (entry.hidden ? movableCount >= visibleLimit : movableCount <= 1)} onClick={() => toggleHidden(entry.key)}>
                   {entry.hidden || entry.disabled ? <EyeOff size={15} /> : <Eye size={15} />}
                 </IconButton>
-                <IconButton label={entry.disabled ? t("restoreItem") : t("hideCompletely")} onClick={() => toggleDisabled(entry.key)}>
+                {visibleLimit == null && <IconButton label={entry.disabled ? t("restoreItem") : t("hideCompletely")} onClick={() => toggleDisabled(entry.key)}>
                   {entry.disabled ? <RotateCcw size={15} /> : <Ban size={15} />}
-                </IconButton>
+                </IconButton>}
               </div>
             </div>
           </div>

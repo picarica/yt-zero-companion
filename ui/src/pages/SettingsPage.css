@@ -970,6 +970,7 @@ tr:hover .channel-rename-btn, .channel-rename-btn:focus-visible { opacity: 1; }
 }
 @media (max-width: 640px) {
   .ui-page-header { align-items: stretch; flex-direction: column; gap: 10px; }
+  .settings-page-header .ui-page-header__identity { flex-basis: auto; }
   .ui-page-header__actions { width: 100%; }
   .ui-section-header { gap: 8px; }
   .ui-list-row { align-items: start; grid-template-columns: auto minmax(0,1fr); }

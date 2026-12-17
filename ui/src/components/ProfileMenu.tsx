@@ -6,7 +6,7 @@ import { Check, ChevronRight, Eraser, EyeOff, Lock, LogOut, Puzzle, Settings, Sl
 import { api, type AppSettings, type AuthStatus, type Profile, type ProfilePermissions } from "../api";
 import { emit, subscribe } from "../events";
 import { useI18n } from "../i18n";
-import { leaveSession } from "../device/library";
+import { currentOwner, leaveSession } from "../device/library";
 import { parseVideoCardSize, persistVideoCardSize } from "../videoCardSize";
 import { Button, IconButton, Menu, MenuItem, MenuSeparator, Popover, ScrollArea, SegmentedControl, SettingRow, SteppedSlider, Switch } from "./ui";
 import NotificationCenter from "./NotificationCenter";
@@ -176,6 +176,7 @@ export default function ProfileMenu({ isAdmin, isChildProfile, profilePermission
           </ScrollArea>
           <MenuSeparator />
           <Menu className="profile-picker-actions">
+            {currentOwner() && <MenuItem icon={<SlidersHorizontal size={18} />} onClick={() => { setOpen(false); navigate("/companion"); }}>Companion settings</MenuItem>}
             {canManageArea("profiles") && <MenuItem icon={<Settings size={18} />} onClick={() => { setOpen(false); navigate("/settings?tab=profiles"); }}>{t("manageProfiles")}</MenuItem>}
             {auth && auth.method !== "none" && <MenuItem icon={<LogOut size={18} />} onClick={doLogout}>{t("logout")}</MenuItem>}
           </Menu>

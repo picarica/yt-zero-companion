@@ -77,7 +77,7 @@ export function staticSettingsSearchEntries(t: Translate, sectionLabels: Map<str
 }
 
 export function normalizeSettingsSearch(value: string): string {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().trim();
+  return value.normalize("NFD").replace(/[\u0300-\u036f\u2010\u2011-]/g, "").toLocaleLowerCase().trim();
 }
 
 export function filterSettingsSearchEntries(entries: SettingsSearchEntry[], query: string, limit = 8): SettingsSearchEntry[] {

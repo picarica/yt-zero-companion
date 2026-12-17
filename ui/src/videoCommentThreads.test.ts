@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { VideoComment } from "./api";
-import { buildVideoCommentThreads } from "./videoCommentThreads";
+import { buildVideoCommentThreads, savedCommentRows } from "./videoCommentThreads";
 
 const comment = (id: string, likeCount: number, timestamp: number, parent: string | null = "root"): VideoComment => ({
   id, parent, likeCount, timestamp, text: id, author: "Viewer", authorId: null,
@@ -9,6 +9,14 @@ const comment = (id: string, likeCount: number, timestamp: number, parent: strin
 });
 
 describe("video comment threads", () => {
+  test("offline rows omit remote images and tolerate broken rows and dates", () => {
+    const saved = comment("ok", 3, 100);
+    const rows = savedCommentRows([null, {}, { ...saved, author: 42 },
+      { ...saved, authorThumbnail: "https://example.invalid/avatar", authorUrl: "https://example.invalid/author", timestamp: 1e20, timeText: {} }]);
+    expect(rows).toEqual([{ ...saved, timestamp: null }]);
+    expect(savedCommentRows({})).toEqual([]);
+  });
+
   test("sorts root threads by likes without separating replies", () => {
     const threads = buildVideoCommentThreads([
       comment("older", 2, 100), comment("reply", 100, 400, "older"), comment("popular", 8, 200),

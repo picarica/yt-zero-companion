@@ -104,6 +104,10 @@ export function isMissingVideoError(error: Error): boolean {
   return error.message === "not found" || error.message === "HTTP 404";
 }
 
+export function reachedWatchThreshold(position: number, duration: number) {
+  return duration > 30 && position / duration >= 0.9;
+}
+
 export function canAutoArchiveVideo(
   video: { video_id: string; live_status: string } | null,
   routeVideoId: string | undefined,

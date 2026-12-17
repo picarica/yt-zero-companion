@@ -725,6 +725,7 @@ export function useSettingsPageController({ showToast }: { showToast: (message: 
     setWatchCommentsMode(next);
     try {
       await api.updateSettings({ watch_show_comments: next });
+      emit("phone-comments-changed");
       showToast(t("displaySettingsSaved"));
     } catch (error) {
       setWatchCommentsMode(previous);
@@ -737,6 +738,7 @@ export function useSettingsPageController({ showToast }: { showToast: (message: 
     setWatchCommentsLimit(next);
     try {
       await api.updateSettings({ watch_comments_limit: String(next) });
+      emit("phone-comments-changed");
       showToast(t("displaySettingsSaved"));
     } catch (error) {
       setWatchCommentsLimit(previous);

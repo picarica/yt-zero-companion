@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { colonDurationToSeconds, createWatchRoutePreview, formatWatchTime, resolveShareTimestamp, resolveWatchPlayerTarget, resolveWatchRoutePreview } from "./watchRuntime";
+import { colonDurationToSeconds, createWatchRoutePreview, formatWatchTime, reachedWatchThreshold, resolveShareTimestamp, resolveWatchPlayerTarget, resolveWatchRoutePreview } from "./watchRuntime";
+
+test("phone and server players use the same 90% threshold only for videos longer than 30 seconds", () => {
+  expect(reachedWatchThreshold(89.99, 100)).toBe(false);
+  expect(reachedWatchThreshold(90, 100)).toBe(true);
+  expect(reachedWatchThreshold(29, 30)).toBe(false);
+});
 
 describe("watch runtime formatting", () => {
   test("parses YouTube-style clock durations", () => {

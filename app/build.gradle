@@ -9,8 +9,8 @@ android {
         applicationId = 'io.github.picarica.ytzero'
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = '0.1.0'
+        versionCode = 9
+        versionName = '0.4.4'
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

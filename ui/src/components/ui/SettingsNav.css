@@ -22,3 +22,13 @@
   .ui-settings-nav__mobile-popover .ui-menu__item { font-size: 14px; min-height: 38px; }
   .ui-settings-nav__mobile-popover .ui-menu__label-heading { font-size: 11px; }
 }
+
+/* In landscape there may be no usable space below the category trigger. */
+@media (max-width: 880px) and (max-height: 600px) {
+  .ui-settings-nav__mobile .ui-settings-nav__mobile-popover[data-placement] {
+    position: fixed;
+    inset: 64px 0 auto;
+    margin-inline: auto;
+    max-height: calc(100dvh - 72px);
+  }
+}

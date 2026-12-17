@@ -40,6 +40,8 @@ import { otherPlaybackModeIsAudioOnly, playVideoInOtherPlaybackMode } from "../v
 import { claimVideoCardPreview, readVideoCardPreviewMode, releaseVideoCardPreview } from "../videoCardPreview";
 import "./VideoGrid.css";
 import { SaveButton } from "../device/SaveButton";
+import { useEntry } from "../device/library";
+import { Smartphone } from "lucide-react";
 import "./VideoCard.css";
 import "./VideoCardActionsBar.css";
 import "./VideoCardMetadata.css";
@@ -206,6 +208,7 @@ export function VideoCard({
   const [actionsPinned, setActionsPinned] = useState(false);
   const [actionsHovered, setActionsHovered] = useState(false);
   const [downloadStatus, setDownloadStatus] = useState(video.download_status ?? null);
+  const phone = useEntry(video.video_id);
   const [swipeX, setSwipeX] = useState(0);
   const [swiping, setSwiping] = useState(false);
   const [committedDir, setCommittedDir] = useState<"left" | "right" | null>(null);
@@ -214,7 +217,7 @@ export function VideoCard({
   const [previewActive, setPreviewActive] = useState(false);
   const canDownloadLocally = video.local_source !== 1 && video.live_status !== "live" && video.live_status !== "upcoming";
   const publishedTime = formatTimeAgo(video.published_at, language);
-  const foundTime = formatTimeAgo(video.found_at ? `${video.found_at.replace(" ", "T")}Z` : null, language);
+  const foundTime = formatTimeAgo(video.found_at, language);
   const cardRef = useRef<HTMLDivElement>(null);
   const lastProximityRef = useRef(0);
   const delayedActionsTimerRef = useRef<number | null>(null);
@@ -502,6 +505,7 @@ export function VideoCard({
   }, [actionsOpen]);
 
   const videoHref = `/watch/${video.video_id}`;
+  const channelHref = video.channel_id ? `/channel/${encodeURIComponent(video.channel_id)}` : `/search?q=${encodeURIComponent(video.channel_title)}`;
 
   const playFromLink = (e: MouseEvent<HTMLAnchorElement>) => {
     if (actionPreview) { e.preventDefault(); return; }
@@ -677,7 +681,7 @@ export function VideoCard({
         style={{
           transform: `translateX(${swipeX}px) ${cardTilt} ${cardFadeScale}`,
           transition: cardTransition,
-          touchAction: "pan-y",
+          touchAction: readOnly ? "auto" : "pan-y",
           userSelect: "none",
           willChange: swiping ? "transform" : "auto",
         }}
@@ -763,7 +767,7 @@ export function VideoCard({
           {isLiked && video.is_short === 1 && (
             <span className="thumb-liked-badge"><Heart size={12} fill="currentColor" /></span>
           )}
-          {(hasDeArrowBranding || downloadStatus === "done" || video.tubearchivist_available === 1) && (
+          {(hasDeArrowBranding || !!phone?.bytes || downloadStatus === "done" || video.tubearchivist_available === 1) && (
             <div className="thumb-card-status-badges">
               {hasDeArrowBranding && (
                 <span className="dearrow-preview-toggle-wrap">
@@ -783,8 +787,9 @@ export function VideoCard({
                 </span>
               )}
               {downloadStatus === "done" && (
-                <span className="thumb-dl-badge" role="img" aria-label={t("downloaded")}><ArrowDownToLine size={11} aria-hidden="true" /></span>
+                <span className="thumb-dl-badge" role="img" aria-label="Saved on server"><ArrowDownToLine size={15} aria-hidden="true" /></span>
               )}
+              {!!phone?.bytes && <span className="phone-badge" role="img" aria-label="Saved on phone"><Smartphone size={15} aria-hidden="true" /></span>}
               {video.tubearchivist_available === 1 && (
                 <span className="thumb-ta-badge" role="img" aria-label={t("Available in TubeArchivist")}><Archive size={11} aria-hidden="true" /></span>
               )}
@@ -861,7 +866,7 @@ export function VideoCard({
             )}
             <div className="v-search-channel">
               {showChannelAvatar && (
-                <Link to={`/channel/${video.channel_id}`} className="card-avatar-link">
+                <Link to={channelHref} className="card-avatar-link">
                   {video.channel_thumbnail ? (
                     <img className="card-ch-avatar" src={img(video.channel_thumbnail)} alt="" draggable={false} />
                   ) : (
@@ -869,13 +874,13 @@ export function VideoCard({
                   )}
                 </Link>
               )}
-              <Link to={`/channel/${video.channel_id}`} className="v-channel">{video.channel_title}</Link>
+              <Link to={channelHref} className="v-channel">{video.channel_title}</Link>
             </div>
           </div>
         ) : (
           <div className="card-body">
             {showChannelAvatar && (
-              <Link to={`/channel/${video.channel_id}`} className="card-avatar-link">
+              <Link to={channelHref} className="card-avatar-link">
                 {video.channel_thumbnail ? (
                   <img className="card-ch-avatar" src={img(video.channel_thumbnail)} alt="" draggable={false} />
                 ) : (
@@ -892,7 +897,7 @@ export function VideoCard({
                 </Link>
               </Tooltip>
               <div className="v-channel-meta">
-                <Link to={`/channel/${video.channel_id}`} className={`v-channel${publishedTime ? "" : " no-date"}`}>
+                <Link to={channelHref} className={`v-channel${publishedTime ? "" : " no-date"}`}>
                   {video.channel_title}
                 </Link>
                 {publishedTime && !showFoundTime && <span className="v-time">{publishedTime}</span>}

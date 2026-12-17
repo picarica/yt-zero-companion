@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import "./WatchPage.css";
 import { SaveButton } from "../device/SaveButton";
 import { emitToast } from "../events";
@@ -22,7 +22,6 @@ import {
   HardDrive,
   LoaderCircle,
   MonitorPlay,
-  Pause,
   Pin,
   PinOff,
   Play,
@@ -33,7 +32,9 @@ import {
   Undo2,
   UsersRound,
 } from "lucide-react";
-import { api, SB_CATEGORIES } from "../api";
+import { api } from "../api";
+import WatchSponsorPanel from "../components/watch/WatchSponsorPanel";
+import WatchSpeedMenu from "../components/watch/WatchSpeedMenu";
 import { resolvePlaybackSpeeds } from "../../../shared/playbackSpeeds";
 import { formatPlaylistVideoCount, formatTimeAgo, formatViewsCount } from "../i18n";
 import TagChip from "../components/TagChip";
@@ -45,7 +46,7 @@ import { VideoThumbnail, watchProgress } from "../components/VideoThumbnail";
 import { SchedulePicker, VideoScheduleActions } from "../components/VideoScheduleActions";
 import UpNextOverlay from "../components/UpNextOverlay";
 import { img, videoThumbnail } from "../img";
-import { Alert, Button, ButtonAnchor, Checkbox, IconButton, Input, LocalToast, Menu, MenuItem, MenuSeparator, MenuStatus, Popover, ScrollArea, Switch } from "../components/ui";
+import { Alert, Button, ButtonAnchor, Checkbox, IconButton, Input, LocalToast, Menu, MenuItem, MenuSeparator, MenuStatus, Popover, ScrollArea } from "../components/ui";
 import { WatchPanel } from "../components/WatchPanel";
 import VideoCreators from "../components/VideoCreators";
 import { SessionPlayQueueAction } from "../components/SessionPlayQueueAction";
@@ -64,7 +65,7 @@ import WatchPlayerModeToggle from "../components/watch/WatchPlayerModeToggle";
 import WatchRestrictedPlayer from "../components/watch/WatchRestrictedPlayer";
 import WatchLiveChat, { type WatchLiveChatPlacement } from "../components/watch/WatchLiveChat";
 import { useMediaQuery } from "../useMediaQuery";
-import { colonDurationToSeconds, formatWatchTime } from "./watchRuntime";
+import { colonDurationToSeconds } from "./watchRuntime";
 import { resolveWatchAudioSources } from "./watchAudioMode";
 import { useWatchPageController } from "./useWatchPageController";
 import WatchPlayerFeedback from "./WatchPlayerFeedback";
@@ -283,6 +284,7 @@ export default function WatchPage() {
             />
             <div
               ref={playerWrapRef}
+              data-server-video={video?.video_id}
               className={`watch-player${audioActive ? " watch-player--audio" : ""}${usingLocal ? " watch-player--local" : ""}${watchTogetherTransportLocked ? " watch-player--transport-locked" : ""}`}
             >
               {/* Stays in the tree between videos: the iframe inside is reused, so
@@ -609,29 +611,9 @@ export default function WatchPage() {
             >
               <Clapperboard size={15} />
             </IconButton>
-            <Popover
-              rootClassName="watch-action-desktop watch-action-medium"
-              align="end"
-              placement="auto"
-              surface="menu"
-              open={speedOpen}
-              onOpenChange={(open) => { if (!watchTogetherTransportLocked) setSpeedOpen(open); }}
-              className="watch-speed-popover"
-              trigger={<Button disabled={watchTogetherTransportLocked} variant={speed !== "1" ? "secondary" : "default"} title={watchTogetherTransportLocked ? watchTogetherTransportLockLabel : t("playbackSpeed")}>
-                <Gauge size={15} /> {speed}×
-              </Button>}
-            >
-                <Menu className="watch-speed-menu">
-                  {playbackSpeeds.map((s) => (
-                    <MenuItem key={s} selected={speed === s} onClick={() => changeSpeed(s)}>
-                      {s === "1" ? "1×" : `${s}×`}
-                    </MenuItem>
-                  ))}
-                  {video.channel_playback_speed != null && (
-                    <MenuItem onClick={() => changeSpeed(null)}>{t("speedDefault")}</MenuItem>
-                  )}
-                </Menu>
-            </Popover>
+            <WatchSpeedMenu rootClassName="watch-action-desktop watch-action-medium" speed={speed} speeds={playbackSpeeds}
+              open={speedOpen} onOpenChange={setSpeedOpen} onChange={changeSpeed} reset={video.channel_playback_speed != null}
+              locked={watchTogetherTransportLocked ? watchTogetherTransportLockLabel : undefined} />
             </div>
             <div className="watch-action-group watch-action-group--organize watch-action-desktop">
             <div className="watch-action-desktop watch-action-medium watch-schedule-anchor">
@@ -897,58 +879,9 @@ export default function WatchPage() {
         {(chapters.length > 0 || sbSegments.length > 0 || videoPlaylists.length > 0) && (
           <div className="watch-panels">
             <WatchChapterPanel chapters={chapters} disabled={watchTogetherTransportLocked} onSeek={(seconds) => playerRef.current?.seekTo(seconds, true)} />
-            {sbSegments.length > 0 && (
-              <WatchPanel
-                title={t("sbSegmentsTitle").replace(/:$/, "")}
-                className={`sb-segments--sponsor${sbPaused ? " sb-paused" : ""}`}
-                ariaLabel={t("sbSegmentsTitle")}
-                action={
-                  <Button
-                    size="sm"
-                    variant={sbPaused ? "secondary" : "ghost"}
-                    className="sb-pause-btn"
-                    leadingIcon={sbPaused ? <Play /> : <Pause />}
-                    onClick={() => setSbPaused((p) => !p)}
-                    title={sbPaused ? t("sbResume") : t("sbPause")}
-                  >
-                    {sbPaused ? t("sbResume") : t("sbPause")}
-                  </Button>
-                }
-              >
-                {[...sbSegments].sort((a, b) => a.segment[0] - b.segment[0]).map((seg) => {
-                  const cat = SB_CATEGORIES.find((c) => c.id === seg.category);
-                  const off = disabledSegs.has(seg.UUID);
-                  return (
-                    <div
-                      key={seg.UUID}
-                      className={`sb-segment-row${off ? " disabled" : ""}`}
-                      style={{ "--sb-color": cat?.color ?? "#888" } as CSSProperties}
-                    >
-                      <button type="button" className="sb-segment-seek" disabled={watchTogetherTransportLocked} onClick={() => playerRef.current?.seekTo(seg.segment[0], true)}>
-                        <span className="sb-dot" aria-hidden="true" />
-                        <span className="sb-segment-name">{cat ? t(cat.labelKey) : seg.category}</span>
-                        <span className="sb-time">{formatWatchTime(seg.segment[0])} → {formatWatchTime(seg.segment[1])}</span>
-                      </button>
-                      <span className="sb-seg-toggle">
-                        <Switch
-                          checked={!sbPaused && !off}
-                          disabled={sbPaused}
-                          ariaLabel={off ? t("sbSegEnable") : t("sbSegDisable")}
-                          onCheckedChange={() => {
-                            setDisabledSegs((prev) => {
-                              const next = new Set(prev);
-                              if (next.has(seg.UUID)) next.delete(seg.UUID);
-                              else next.add(seg.UUID);
-                              return next;
-                            });
-                          }}
-                        />
-                      </span>
-                    </div>
-                  );
-                })}
-              </WatchPanel>
-            )}
+            <WatchSponsorPanel segments={sbSegments} paused={sbPaused} setPaused={setSbPaused}
+              disabled={disabledSegs} setDisabled={setDisabledSegs} locked={watchTogetherTransportLocked}
+              onSeek={seconds => playerRef.current?.seekTo(seconds, true)} />
             {videoPlaylists.length > 0 && (
               <WatchPanel title={t("videoPlaylistsTitle")} className="sb-segments--playlists" ariaLabel={t("videoPlaylistsTitle")}>
                 {videoPlaylists.map((playlist) => (

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type SyntheticEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type SyntheticEvent } from "react";
+import { useMediaLifetime } from "../device/transport";
 import { Volume2, VolumeX } from "lucide-react";
 import { api } from "../api";
 import { enforceLocalPlayerVolume } from "../localPlayerVolume";
@@ -55,9 +56,10 @@ export function VideoCardHoverPreview({
   const [position, setPosition] = useState(startSeconds);
   const [ready, setReady] = useState(false);
   const localVideoRef = useRef<HTMLVideoElement>(null);
+  useMediaLifetime(localVideoRef, downloaded);
   const youtubeWrapRef = useRef<HTMLSpanElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (downloaded) return;
     const wrap = youtubeWrapRef.current;
     if (!wrap) return;

@@ -4,6 +4,9 @@ import { ApiError, http } from "../apiHttp";
 import { img } from "../img";
 import { deleteFile, readFile, saveFile, videoBlob } from "./media";
 import { reconcile, samePosition, visitTime, type Checkpoint, type Sample } from "./reconcile";
+import { available, listen, mediaUrl, send } from "./native";
+import { preferences, selectPreferences, subscribePreferences } from "./preferences";
+import { canClean, expiredCopies, type Candidate } from "./watchedCleanup";
 
 export type Owner = { id: number; uuid: string; name: string };
 export type Entry = {
@@ -11,12 +14,17 @@ export type Entry = {
   key: string;
   title: string;
   channel: string;
+  channelId?: string;
+  native?: boolean;
+  manual?: boolean;
+  finishedAt?: string | null;
   thumbnail: string;
   artwork?: boolean;
   bytes?: number;
   error?: string;
   transfer?: string;
   base: Checkpoint;
+  lastPlayedAt?: number;
   pending?: Sample;
   conflict?: Checkpoint;
   syncError?: string;
@@ -30,12 +38,18 @@ let leaving = false;
 let items: Entry[] = [];
 let online = false;
 let clockVerified = false;
+let lastRefresh = 0;
 let syncing = Promise.resolve();
 const removing = new Set<string>();
+const emptyMirror = { count: 0, lastSync: 0, error: "", restricted: false, transfers: {} as Record<string, string> };
+let mirror = emptyMirror;
+let indexRequest = 0;
+const pendingRemovals = new Map<string, { resolve: () => void; reject: () => void }>();
 let active: { key: string; abort: AbortController } | undefined;
 const subscribers = new Set<() => void>();
 const subscribe = (fn: () => void) => { subscribers.add(fn); return () => { subscribers.delete(fn); }; };
 export const useLibrary = () => useSyncExternalStore(subscribe, () => items);
+export const useMirror = () => useSyncExternalStore(subscribe, () => mirror);
 export const getEntry = (id: string) => items.find(entry => entry.id === id);
 export const useEntry = (id: string) => useSyncExternalStore(subscribe, () => getEntry(id));
 export const currentOwner = () => owner;
@@ -54,6 +68,79 @@ function update(key: string, patch: Partial<Entry>, persist = true) {
   if (items.some(e => e.key === key)) publish(items.map(e => e.key === key ? { ...e, ...patch } : e), persist);
 }
 
+function account() {
+  const { auto, background, wifi, charging, minutes } = preferences();
+  return { uuid: owner?.uuid, user: owner?.id, online, auto, background, wifi, charging, minutes,
+    legacy: items.filter(item => !item.native).map(item => item.id),
+    legacySaved: items.filter(item => !item.native && item.bytes).map(item => item.id) };
+}
+
+export function refreshMirror(now = true) {
+  if (owner && !leaving) send("account", { ...account(), now });
+}
+
+export function mergeMirror(entries: Entry[], files: Entry[], uuid: string) {
+  const byId = new Map(entries.map(e => [e.id, e]));
+  for (const file of files) {
+    const old = byId.get(file.id);
+    if (old && (!old.native || old.bytes)) continue;
+    byId.set(file.id, { ...file, key: old?.key ?? `${uuid}:${file.id}`, native: true,
+      manual: file.manual || old?.manual, pending: old?.pending, conflict: old?.conflict,
+      base: old?.pending ? old.base : file.base });
+  }
+  return [...byId.values()];
+}
+
+async function loadMirror(uuid: string) {
+  const request = ++indexRequest;
+  const url = mediaUrl("index");
+  if (!url) return;
+  try {
+    const response = await fetch(url, { cache: "no-store" });
+    if (!response.ok) throw new Error();
+    const { files, count, lastSync, error } = await response.json() as typeof emptyMirror & { files: Entry[] };
+    if (owner?.uuid !== uuid || request !== indexRequest || url !== mediaUrl("index")) return;
+    mirror = { ...mirror, count, lastSync, error };
+    const merged = mergeMirror(items, files.filter(f => !pendingRemovals.has(f.id)), uuid);
+    publish(merged, merged.length !== items.length || merged.some((e, i) => items[i] !== e));
+  } catch {
+    if (owner?.uuid === uuid && request === indexRequest) {
+      mirror = { ...mirror, error: "Could not read the phone library." };
+      publish(items, false);
+    }
+  }
+}
+
+// Moving a slider or changing the theme must not start a network job.
+let lastSchedule = "";
+subscribePreferences(() => {
+  const { auto, background, wifi, charging, minutes } = preferences();
+  const schedule = JSON.stringify([owner?.uuid, auto, background, wifi, charging, minutes]);
+  if (schedule !== lastSchedule) refreshMirror();
+  lastSchedule = schedule;
+});
+listen(message => {
+  const { type, uuid, status, id } = message;
+  if (type === "ready") {
+    if (owner) { refreshMirror(online); void transferNext(); }
+    else if (leaving || !savedOwner()) send("logout");
+    return;
+  }
+  if (!uuid || owner?.uuid !== uuid) return;
+  if (type === "removed" && id) { pendingRemovals.get(id)?.resolve(); return; }
+  if (type === "store") mirror = { ...mirror, restricted: !!message.restricted };
+  if (type === "sync" && id && status && status !== "details") {
+    const transfers = { ...mirror.transfers };
+    if (status === "ready") delete transfers[id];
+    else transfers[id] = status;
+    mirror = { ...mirror, transfers };
+    const entry = getEntry(id);
+    if (entry?.native && !entry.bytes && status === "failed") update(entry.key, { error: "Transfer failed. Retry when connected." });
+    publish(items, false);
+  }
+  if (type === "store" || status === "done" || status === "ready") void loadMirror(uuid);
+});
+
 export function setSession(next: Owner | null, connected: boolean, trustedClock = false) {
   if (leaving) return;
   const changed = owner?.uuid !== next?.uuid;
@@ -63,13 +150,23 @@ export function setSession(next: Owner | null, connected: boolean, trustedClock 
   clockVerified = trustedClock;
   if (next) localStorage.setItem(ownerKey, JSON.stringify(next));
   else localStorage.removeItem(ownerKey);
+  if (changed && owner && next) send("logout");
   owner = next;
   if (changed) {
+    ++indexRequest;
+    for (const pending of pendingRemovals.values()) pending.reject();
+    pendingRemovals.clear();
+    mirror = emptyMirror;
     publish(next ? JSON.parse(localStorage.getItem(catalogKey(next.uuid)) ?? "[]") : [], false);
+    selectPreferences(next?.uuid);
   }
+  if (!next) send("logout");
+  else if (!changed && reconnected) refreshMirror();
   if (connected && next) {
     void transferNext();
-    void syncLibrary(changed || reconnected);
+    const prefs = preferences();
+    const due = (prefs.useServerCleanup || prefs.cleanupHours > 0) && Date.now() - lastRefresh >= prefs.minutes * 60_000;
+    void syncLibrary(changed || reconnected || due);
   }
 }
 
@@ -93,24 +190,47 @@ export const checkpoint = (video: Video): Checkpoint => ({
 export function enqueue(video: Video) {
   const id = video.video_id;
   if (!owner || !online || items.some(e => e.id === id) || !/^[\w-]+$/.test(id)) return;
-  const entry: Entry = { id, key: `${owner.id}:${crypto.randomUUID()}`, title: video.title,
+  const entry: Entry = { id, key: `${owner.id}:${crypto.randomUUID()}`, title: video.title, channelId: video.channel_id, manual: true,
     channel: video.channel_title, thumbnail: img(video.thumbnail), base: checkpoint(video) };
   publish([entry, ...items]);
   void navigator.storage?.persist?.().catch(() => {});
   void transferNext();
 }
 
+export function watchingId() {
+  const player = document.querySelector<HTMLElement>("[data-phone-video], [data-server-video]");
+  return player?.dataset.phoneVideo ?? player?.dataset.serverVideo ?? location.pathname.match(/^\/watch\/([\w-]+)/)?.[1];
+}
+
 export async function removeEntry(entry: Entry) {
+  const live = getEntry(entry.id);
+  if (!owner || live?.key !== entry.key || removing.has(entry.key)) return;
+  if (entry.id === watchingId()) throw new Error("Close the player before removing this file.");
+  if (live.pending || live.conflict) throw new Error("Sync progress before removing this file.");
+  const uuid = owner.uuid;
   removing.add(entry.key);
   if (active?.key === entry.key) active.abort.abort();
   try {
-    await Promise.all([deleteFile(entry.key), deleteFile(entry.key + ":image")]);
+    if (entry.native && !available()) throw new Error("Phone unavailable");
+    if (available()) await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => { pendingRemovals.delete(entry.id); reject(); }, 5000);
+      pendingRemovals.set(entry.id, { resolve: () => { clearTimeout(timer); resolve(); }, reject: () => { clearTimeout(timer); reject(); } });
+      send("remove", { id: entry.id, uuid });
+    });
+    if (!entry.native) await Promise.all([deleteFile(entry.key), deleteFile(entry.key + ":image")]);
+    if (owner?.uuid !== uuid) return;
+    ++indexRequest;
+    const transfers = { ...mirror.transfers };
+    delete transfers[entry.id];
+    mirror = { ...mirror, transfers };
     publish(items.filter(e => e.key !== entry.key));
-  } finally { removing.delete(entry.key); }
+    refreshMirror(false);
+  } finally { removing.delete(entry.key); pendingRemovals.delete(entry.id); }
 }
 
 export function retry(entry: Entry) {
   update(entry.key, { error: undefined });
+  if (entry.native) { send("save", { ...account(), id: entry.id }); return; }
   void transferNext();
 }
 
@@ -122,6 +242,12 @@ async function download(entry: Entry, signal: AbortSignal) {
     await api.requestDownload(id);
     signal.throwIfAborted();
     state = await api.videoDownload(id);
+  }
+  if (available() && state.download && state.download.status !== "error") {
+    signal.throwIfAborted();
+    update(key, { native: true, transfer: undefined });
+    send("save", { ...account(), id });
+    return;
   }
   while (state.download?.status === "queued" || state.download?.status === "downloading") {
     signal.throwIfAborted();
@@ -158,7 +284,9 @@ async function download(entry: Entry, signal: AbortSignal) {
 
 async function transferNext() {
   if (active || !online || !owner) return;
-  const entry = [...items].reverse().find(e => !e.bytes && !e.error && !removing.has(e.key));
+  // Don't start an IndexedDB copy while Android is still attaching its port after an upgrade.
+  if (!available() && typeof navigator !== "undefined" && /; wv\)/.test(navigator.userAgent)) return;
+  const entry = [...items].reverse().find(e => !e.native && !e.bytes && !e.error && !removing.has(e.key));
   if (!entry) return;
   const abort = new AbortController();
   active = { key: entry.key, abort };
@@ -186,11 +314,11 @@ export async function playbackFile(entry: Entry) {
   return file;
 }
 
-export function sample(key: string, position: number, duration: number, ended = false, first = false) {
+export function sample(key: string, position: number, duration: number, watched = false, first = false) {
   const entry = items.find(e => e.key === key);
   if (!entry || !Number.isFinite(position) || !Number.isFinite(duration) || position < 0 || duration <= 0) return;
   const pending = { position: Math.min(position, duration), duration, changedAt: Date.now(),
-    watched: ended || entry.base.watched || !!entry.pending?.watched };
+    watched: watched || entry.base.watched || !!entry.pending?.watched };
   update(key, { pending, visit: first || entry.visit, syncError: undefined });
 }
 
@@ -199,7 +327,10 @@ export function onlineSample(id: string, position: number, duration: number, acc
   const entry = getEntry(id);
   if (!entry || entry.pending) return;
   if (!accepted) sample(entry.key, position, duration);
-  else update(entry.key, { base: { ...entry.base, position, duration, observedAt: Date.now() } });
+  else {
+    const now = Date.now();
+    update(entry.key, { lastPlayedAt: now, base: { ...entry.base, position, duration, observedAt: now } });
+  }
 }
 
 async function findVisit(id: string, server: Checkpoint) {
@@ -214,15 +345,23 @@ async function findVisit(id: string, server: Checkpoint) {
 
 type Choice = { key: string; side: "phone" | "server"; remote: Checkpoint; local: Sample };
 
+async function freshVideo(id: string) {
+  const { video } = await http<{ video: Video }>(`/videos/${encodeURIComponent(id)}`, { cache: "no-store" });
+  if (video.video_id !== id) throw new Error("Wrong video");
+  return video;
+}
+
 async function syncOne(entry: Entry, choice?: Choice) {
   const { key, id, pending } = entry;
   const current = () => online && !removing.has(key) ? items.find(e => e.key === key) : undefined;
-  const fresh = async () => checkpoint((await http<{ video: Video }>(`/videos/${encodeURIComponent(id)}`, { cache: "no-store" })).video);
   if (current() !== entry) return;
-  let server = await fresh();
+  const video = await freshVideo(id);
+  let server = checkpoint(video);
   if (current() !== entry) return;
   if (!pending) {
-    update(key, { base: server, syncError: undefined });
+    update(key, { base: server, syncError: undefined, lastPlayedAt: samePosition(entry.base, server) ? entry.lastPlayedAt : undefined });
+    const saved = current();
+    if (saved && !entry.syncError && server.watched) return { entry: saved, video };
     return;
   }
   let decision = reconcile(entry.base, pending, server);
@@ -233,7 +372,7 @@ async function syncOne(entry: Entry, choice?: Choice) {
     const visit = await findVisit(id, server).catch(() => undefined);
     decision = reconcile(entry.base, pending, server, visit);
     if (decision !== "ask" && current() === entry) {
-      const latest = await fresh();
+      const latest = checkpoint(await freshVideo(id));
       if (!samePosition(latest, server)) decision = "ask";
       server = latest;
     }
@@ -259,28 +398,55 @@ async function syncOne(entry: Entry, choice?: Choice) {
   }
   const latest = current();
   if (latest) update(key, { base, conflict: undefined, syncError: undefined,
+    lastPlayedAt: samePosition(base, pending) ? pending.changedAt : undefined,
     ...(latest.pending === pending ? { pending: undefined, visit: undefined } : { visit: false }) });
+}
+
+async function verifyOwner(profile: Owner) {
+  const result = await http<{ profiles: Profile[]; active_id: number }>("/profiles", { cache: "no-store" });
+  if (!online || owner?.uuid !== profile.uuid || owner.id !== profile.id) return false;
+  if (result.active_id === profile.id && result.profiles.some(p => p.id === profile.id && p.uuid === profile.uuid && p.is_child === false)) return true;
+  forgetSession();
+  window.location.reload();
+  return false;
+}
+
+async function cleanWatched(candidates: Candidate[], profile: Owner) {
+  if (!candidates.length || !clockVerified || !online || owner?.uuid !== profile.uuid) return;
+  const prefs = preferences();
+  const expired = await expiredCopies(candidates, profile.id, prefs, Date.now());
+  for (const { entry, video } of expired) {
+    if (!online || owner?.uuid !== profile.uuid || !clockVerified || preferences() !== prefs) break;
+    // History and downloads may have taken several requests. Recheck before deleting.
+    const latest = await freshVideo(entry.id);
+    if (!await verifyOwner(profile)) break;
+    if (getEntry(entry.id) !== entry || preferences() !== prefs || !clockVerified ||
+        latest.in_history !== video.in_history || latest.liked !== video.liked || latest.download_status !== video.download_status ||
+        !samePosition(checkpoint(latest), entry.base) || !canClean(entry, latest, watchingId())) continue;
+    try { await removeEntry(entry); }
+    catch { update(entry.key, { syncError: "Could not remove phone copy. Will retry." }); }
+  }
 }
 
 async function syncBatch(refresh: boolean, choice?: Choice) {
   if (!online || !owner) return;
-  const profile = owner.uuid;
+  const profile = owner;
+  if (refresh) lastRefresh = Date.now();
   const work = items.filter(e => choice ? e.key === choice.key : !e.conflict && (e.pending || (refresh && e.bytes)));
   if (!work.length) return;
   try {
-    const result = await http<{ profiles: Profile[]; active_id: number }>("/profiles", { cache: "no-store" });
-    if (!online || owner?.uuid !== profile) return;
-    if (result.profiles.find(p => p.id === result.active_id && p.uuid === profile)?.is_child !== false) {
-      forgetSession();
-      window.location.reload();
-      return;
-    }
+    if (!await verifyOwner(profile)) return;
+    const candidates: Candidate[] = [];
     for (const entry of work.sort((a, b) => Number(!!b.pending) - Number(!!a.pending))) {
-      if (!online || owner?.uuid !== profile) break;
-      try { await syncOne(entry, choice); }
+      if (!online || owner?.uuid !== profile.uuid) break;
+      try {
+        const candidate = await syncOne(entry, choice);
+        if (candidate) candidates.push(candidate);
+      }
       catch { update(entry.key, { syncError: "Could not sync. Will retry." }); }
     }
-  } catch { /* Re-check identity before retrying on the next sync. */ }
+    await cleanWatched(candidates, profile);
+  } catch { /* Missing profile or cleanup data: keep the files and retry next refresh. */ }
 }
 
 export function syncLibrary(refresh = false, choice?: Choice) {

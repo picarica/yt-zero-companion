@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, Heart, LoaderCircle, MessageCircle, MessageCircleOff, Pin, RefreshCw, ThumbsUp } from "lucide-react";
 import { api, ApiError, type VideoComment, type VideoCommentSort } from "../api";
 import { parseCommentText } from "../commentTimestamps";
 import { compactNumber, formatTimeAgo, useI18n } from "../i18n";
 import { img } from "../img";
 import { markYouTubeUrl } from "../youtubeUrl";
-import { buildVideoCommentThreads, type VideoCommentThread } from "../videoCommentThreads";
+import { buildVideoCommentThreads, savedCommentRows, type VideoCommentThread } from "../videoCommentThreads";
 import { Alert, Button, EmptyState, IconButton, SectionHeader, SelectMenu } from "./ui";
 import "./VideoComments.css";
 import { nextWatchCommentsLimit, type WatchCommentsMode } from "../../../shared/watchComments";
@@ -119,6 +119,25 @@ function CommentThreadRow({ thread, creatorAvatar, onSeek, seekDisabled, revealI
       )}
     </div>
   );
+}
+
+// Reuse the watch page threads without scheduling network loads, even for avatars.
+export function SavedComments({ comments, onSeek }: { comments?: VideoComment[]; onSeek: (seconds: number) => void }) {
+  const { t } = useI18n();
+  const [sort, setSort] = useState<VideoCommentSort>("top");
+  const [limit, setLimit] = useState(COMMENT_PAGE_SIZE);
+  const threads = useMemo(() => buildVideoCommentThreads(savedCommentRows(comments), sort), [comments, sort]);
+  return <section className="video-comments">
+    <SectionHeader className="video-comments__header" title={t("commentsTitle")}
+      actions={threads.length > 1 && <SelectMenu className="video-comments__sort" value={sort} label={t("commentsSortLabel")}
+        options={[{ value: "top", label: t("commentsSortTop") }, { value: "new", label: t("commentsSortNewest") }] as const}
+        onChange={value => { setSort(value); setLimit(COMMENT_PAGE_SIZE); }} />} />
+    {!comments ? <p>Comments haven’t been saved yet. They’ll be checked during sync.</p> :
+      !threads.length ? <EmptyState icon={<MessageCircle />} title={t("commentsEmpty")} /> :
+        <div className="video-comments__list">{threads.slice(0, limit).map(thread =>
+          <CommentThreadRow key={thread.comment.id} thread={thread} onSeek={onSeek} seekDisabled={false} />)}</div>}
+    {limit < threads.length && <Button onClick={() => setLimit(limit + COMMENT_PAGE_SIZE)}>Next saved comments</Button>}
+  </section>;
 }
 
 type Translate = ReturnType<typeof useI18n>["t"];

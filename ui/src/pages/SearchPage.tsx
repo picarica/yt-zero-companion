@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import "./SearchPage.css";
+import { LocalSearchResults, matchingChannels, SearchVideoResultsSkeleton } from "./LocalSearchResults";
 import { Link, useSearchParams } from "react-router-dom";
 import { Search, ShieldBan } from "lucide-react";
 import { api, type Channel, type ChannelSearchResult, type SearchResult, type Video } from "../api";
@@ -8,57 +8,8 @@ import { useDocumentTitle } from "../useDocumentTitle";
 import { img } from "../img";
 import VideoCard from "../components/VideoCard";
 import { STATE_ONLY_FEEDBACK } from "../videoCardKeep";
-import { DelayedSkeleton } from "../components/LoadingState";
 import { EmptyState, RevealList } from "../components/ui";
 import { searchResultVideo } from "../searchResultVideo";
-
-function normalizeSearchText(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase()
-    .replace(/[^\p{L}\p{N}]/gu, "");
-}
-
-function SearchChannelSkeleton() {
-  return (
-    <DelayedSkeleton>
-      <div className="yt-results-list yt-channel-results-list" aria-hidden="true">
-        <div className="yt-result-row">
-          <div className="skeleton yt-search-channel-avatar" />
-          <div className="yt-result-info">
-            <div className="skeleton skeleton-line skeleton-line-title search-skeleton-title" />
-            <div className="skeleton skeleton-line skeleton-line-channel search-skeleton-meta" />
-          </div>
-        </div>
-      </div>
-    </DelayedSkeleton>
-  );
-}
-
-function SearchVideoResultsSkeleton({ count }: { count: number }) {
-  const { t } = useI18n();
-  return (
-    <DelayedSkeleton>
-      <div className="search-local-video-list" aria-label={t("loading")}>
-        {Array.from({ length: count }, (_, index) => (
-          <div className="search-result-skeleton" aria-hidden="true" key={index}>
-            <div className="skeleton search-result-skeleton-thumb" />
-            <div className="search-result-skeleton-body">
-              <div className="skeleton skeleton-line skeleton-line-title" />
-              <div className="skeleton skeleton-line skeleton-line-title short" />
-              <div className="skeleton skeleton-line skeleton-line-meta" />
-              <div className="search-result-skeleton-channel">
-                <div className="skeleton skeleton-avatar search-result-skeleton-avatar" />
-                <div className="skeleton skeleton-line skeleton-line-channel" />
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </DelayedSkeleton>
-  );
-}
 
 export default function SearchPage({ onPlay, hideExternalSearch = false }: { onPlay: (video: Video) => void; hideExternalSearch?: boolean }) {
   const { t } = useI18n();
@@ -104,13 +55,8 @@ export default function SearchPage({ onPlay, hideExternalSearch = false }: { onP
       api.channels(),
     ]).then(([feed, channels]) => {
       if (cancelled) return;
-      const needle = normalizeSearchText(q);
       setVideos(feed.videos);
-      setLocalChannels(channels.channels.filter((channel) =>
-        normalizeSearchText(channel.title).includes(needle)
-        || normalizeSearchText(channel.channel_id).includes(needle)
-        || normalizeSearchText(channel.handle ?? "").includes(needle)
-        || normalizeSearchText(channel.description ?? "").includes(needle)));
+      setLocalChannels(matchingChannels(channels.channels, q));
     }).catch(() => {
       if (!cancelled) { setVideos([]); setLocalChannels([]); }
     }).finally(() => { if (!cancelled) setLocalLoading(false); });
@@ -139,47 +85,9 @@ export default function SearchPage({ onPlay, hideExternalSearch = false }: { onP
     <div className="search-page">
       <p className="search-info">{t("searchResultsFor")} <b>{q}</b></p>
 
-      {(localLoading || localChannels.length > 0 || videos.length > 0) && (
-        <section className="search-results-section search-results-section--local">
-          {(localLoading || localChannels.length > 0) && <>
-          <div className="search-results-header">{t("localSearchChannels")}</div>
-          {localLoading ? <div className="search-channel-loading"><SearchChannelSkeleton /></div> : (
-            <RevealList
-              key={q}
-              items={localChannels}
-              listClassName="yt-results-list yt-channel-results-list"
-              showMore={t("showMore")}
-              showLess={t("showLess")}
-              renderRow={(channel) => (
-                <Link key={channel.channel_id} className="yt-result-row" to={`/channel/${channel.channel_id}`}>
-                  {channel.thumbnail ? <img className="yt-search-channel-avatar" src={img(channel.thumbnail)} alt="" loading="lazy" /> : <div className="yt-search-channel-avatar yt-search-channel-avatar--fallback">{channel.title.charAt(0).toUpperCase()}</div>}
-                  <div className="yt-result-info">
-                    <div className="yt-result-title">{channel.title}</div>
-                    <div className="yt-result-meta">{[channel.subscriber_count && `${channel.subscriber_count} ${t("subscribers")}`, ...channel.tags.map((tag) => tag.name)].filter(Boolean).join(" · ")}</div>
-                  </div>
-                </Link>
-              )}
-            />
-          )}
-          </>}
-
-          {(localLoading || videos.length > 0) && <div className="search-local-videos-section">
-          <div className="search-results-header">{t("localSearchVideos")}</div>
-          {localLoading ? <SearchVideoResultsSkeleton count={3} /> : (
-            <RevealList
-              items={videos}
-              listClassName="search-local-video-list"
-              showMore={t("showMore")}
-              showLess={t("showLess")}
-              expanded={localResultsExpanded}
-              onToggle={toggleLocalResults}
-              busy={localLoadingMore}
-              renderRow={(video) => <VideoCard key={video.video_id} video={video} onPlay={onPlay} onChanged={reloadLocalVideos} keepAfter={STATE_ONLY_FEEDBACK} searchResultLayout />}
-            />
-          )}
-          </div>}
-        </section>
-      )}
+      <LocalSearchResults query={q} channels={localChannels} videos={videos} loading={localLoading}
+        expanded={localResultsExpanded} onToggle={toggleLocalResults} busy={localLoadingMore}
+        renderVideo={(video) => <VideoCard key={video.video_id} video={video} onPlay={onPlay} onChanged={reloadLocalVideos} keepAfter={STATE_ONLY_FEEDBACK} searchResultLayout />} />
 
       {hideExternalSearch && (
         /* Without this the page just stops after the local results, which reads

@@ -1,7 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { type Video } from "../api";
-import { normalizeScheduledProgressPlacement } from "../../../shared/scheduledProgressPlacement";
 import AppRoutes from "../AppRoutes";
 import ChildLockScreen from "../components/ChildLockScreen";
 import ChildNowWatching from "../components/ChildNowWatching";
@@ -79,7 +78,7 @@ export default function AppShell({ isAdmin }: { isAdmin: boolean }) {
             isAdmin={isAdmin}
             isChildProfile={profile.childStatus?.is_child === true}
             profilePermissions={preferences.profilePermissions}
-            feedSort={preferences.feedSort}
+            feedSort={preferences.feed.feedSort}
             onFeedSortChange={preferences.changeFeedSort}
             incognito={profile.incognito}
             onIncognitoChange={profile.changeIncognito}
@@ -98,15 +97,11 @@ export default function AppShell({ isAdmin }: { isAdmin: boolean }) {
                 <AppRoutes appIconColor={preferences.appIconColor} childStatus={profile.childStatus}
                   channelOpenSync={normalizeChannelOpenSyncMode(preferences.appSettings?.channel_open_sync)}
                   enabledPluginRoutes={plugins.enabledPluginRoutes}
-                  feedSort={preferences.feedSort}
-                  keepWatchedInFeed={preferences.appSettings?.keep_watched_in_feed === "1"}
-                  feedDayDividers={preferences.appSettings?.feed_day_dividers === "1"}
-                  scheduledProgressPlacement={normalizeScheduledProgressPlacement(preferences.appSettings?.scheduled_progress_placement)}
+                  feed={preferences.feed}
                   isAdmin={isAdmin}
                   onPlay={play}
                   profilePermissions={preferences.profilePermissions}
                   shortsEnabled={shortsEnabled}
-                  showTopChannels={preferences.appSettings?.show_top_channels !== "0"}
                   showToast={showToast}
                 />
               </div>

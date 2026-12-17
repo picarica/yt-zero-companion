@@ -729,6 +729,7 @@ export interface SponsorSegment {
   actionType: string;
   segment: [number, number];
   UUID: string;
+  videoDuration?: number;
 }
 
 export interface VideoChapter {

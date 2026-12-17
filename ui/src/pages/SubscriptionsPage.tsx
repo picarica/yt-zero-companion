@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import "./SubscriptionsPage.css";
-import { Link } from "react-router-dom";
-import { AlertTriangle, Clock3, LoaderCircle, Plus, RefreshCw, Search, Tags, Users, XCircle } from "lucide-react";
+import { SubscriptionChannel, SubscriptionToolbar, useSubscriptionFilters } from "./SubscriptionList";
+import { AlertTriangle, Clock3, LoaderCircle, Plus, RefreshCw, Tags, Users, XCircle } from "lucide-react";
 import { api, type Channel, type ChannelSyncJob, type ChannelSyncJobChannel, type Tag } from "../api";
-import { img } from "../img";
 import { useI18n } from "../i18n";
 import { useDocumentTitle } from "../useDocumentTitle";
 import TagChip from "../components/TagChip";
@@ -13,14 +11,13 @@ import TagPickerMenu from "../components/TagPickerMenu";
 import "../components/LoadingState.css";
 import ChannelSearchPicker from "../components/ChannelSearchPicker";
 import ChannelSyncDialog from "../components/ChannelSyncDialog";
-import { Badge, Button, Checkbox, EmptyState, IconButton, PageHeader, Popover, ProgressBar, SelectMenu, useHorizontalDragScroll } from "../components/ui";
+import { Badge, Button, Checkbox, EmptyState, IconButton, PageHeader, Popover, ProgressBar, useHorizontalDragScroll } from "../components/ui";
 import LocalChannelCreateDialog from "../components/LocalChannelCreateDialog";
 import EmptyArt from "../components/illustrations/EmptyArt";
 import { emit, emitToast } from "../events";
 import { channelCanSync, isChannelSyncRateLimitMessage } from "../channelSync";
 import { useChannelSyncActivity } from "../useChannelSyncActivity";
 
-type SubscriptionSort = "name-asc" | "name-desc" | "latest-video" | "subscribed-recent" | "subscribers-desc" | "videos-desc";
 const SYNC_SUMMARY_AUTO_DISMISS_MS = 8_000;
 
 function ChannelSyncSummary({ job }: { job: ChannelSyncJob }) {
@@ -79,15 +76,6 @@ function ChannelSyncCardStatus({ channel }: { channel: ChannelSyncJobChannel }) 
     <Badge className="subs-card-sync-status" size="sm" variant={variant}>{icon}{copy}</Badge>
     {error && <span className="subs-card-sync-error">{error}</span>}
   </div>;
-}
-
-function subscriberNumber(value: string | null | undefined): number {
-  if (!value) return 0;
-  const normalized = value.replace(",", ".").replace(/\s/g, "");
-  const match = normalized.match(/([\d.]+)([KMB])/i);
-  if (!match) return Number(normalized.replace(/[^\d.]/g, "")) || 0;
-  const multiplier = match[2].toUpperCase() === "B" ? 1_000_000_000 : match[2].toUpperCase() === "M" ? 1_000_000 : 1_000;
-  return Number(match[1]) * multiplier || 0;
 }
 
 function ChannelTagPicker({ channel, tags, onApply, onTagCreated }: { channel: Channel; tags: Tag[]; onApply: (tags: Tag[]) => void; onTagCreated: (tag: Tag) => void }) {
@@ -196,15 +184,8 @@ export default function SubscriptionsPage({ isAdmin }: { isAdmin: boolean }) {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [loading, setLoading] = useState(true);
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<SubscriptionSort>(() => {
-    const stored = sessionStorage.getItem("subscriptionSort");
-    return stored === "name-desc" || stored === "latest-video" || stored === "subscribed-recent" || stored === "subscribers-desc" || stored === "videos-desc" ? stored : "name-asc";
-  });
-  // Intentionally not persisted (unlike sort): a forgotten tag filter would
-  // silently hide newly-followed channels that have no tags yet, making them
-  // look "missing" from subscriptions. Always start unfiltered.
-  const [selectedTags, setSelectedTags] = useState<number[]>([]);
+  const filters = useSubscriptionFilters(channels);
+  const { query, setQuery, selectedTags, setSelectedTags, filteredChannels, toggleTag, clearTagFilters } = filters;
   const [bulkSelecting, setBulkSelecting] = useState(false);
   const [bulkChannelIds, setBulkChannelIds] = useState<string[]>([]);
   const [bulkTagIds, setBulkTagIds] = useState<number[]>([]);
@@ -285,33 +266,6 @@ export default function SubscriptionsPage({ isAdmin }: { isAdmin: boolean }) {
     const timer = window.setTimeout(() => setDismissedSyncJobId(syncJob.id), remaining);
     return () => window.clearTimeout(timer);
   }, [syncJob?.failed, syncJob?.finishedAt, syncJob?.id, syncJob?.status]);
-
-  const filteredChannels = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const filtered = channels.filter((ch) => {
-      const title = (ch.title || "").toLowerCase();
-      const id = ch.channel_id.toLowerCase();
-      const matchesQuery = !q || title.includes(q) || id.includes(q);
-      const matchesTags = selectedTags.length === 0 || ch.tags.some((tag) => selectedTags.includes(tag.id));
-      return matchesQuery && matchesTags;
-    });
-    return filtered.sort((a, b) => {
-      if (sort === "name-desc") return (b.title || b.channel_id).localeCompare(a.title || a.channel_id);
-      if (sort === "latest-video") return (b.latest_video_at || "").localeCompare(a.latest_video_at || "") || (a.title || "").localeCompare(b.title || "");
-      if (sort === "subscribed-recent") return (b.subscribed_at || "").localeCompare(a.subscribed_at || "") || (a.title || "").localeCompare(b.title || "");
-      if (sort === "subscribers-desc") return subscriberNumber(b.subscriber_count) - subscriberNumber(a.subscriber_count) || (a.title || "").localeCompare(b.title || "");
-      if (sort === "videos-desc") return (b.video_count ?? 0) - (a.video_count ?? 0) || (a.title || "").localeCompare(b.title || "");
-      return (a.title || a.channel_id).localeCompare(b.title || b.channel_id);
-    });
-  }, [channels, query, selectedTags, sort]);
-
-  const toggleTag = (id: number) => {
-    setSelectedTags((current) => current.includes(id) ? current.filter((tagId) => tagId !== id) : [...current, id]);
-  };
-
-  const clearTagFilters = () => {
-    setSelectedTags([]);
-  };
 
   const applyChannelTags = (channel: Channel, nextTags: Tag[]) => {
     const previousTags = channel.tags;
@@ -399,33 +353,7 @@ export default function SubscriptionsPage({ isAdmin }: { isAdmin: boolean }) {
 
       {syncJob && !syncSummaryExpired && syncJob.id !== dismissedSyncJobId && <ChannelSyncSummary job={syncJob} />}
 
-      <div className="subs-toolbar">
-        <div className="subs-search">
-          <Search size={16} />
-          <input
-            value={query}
-            placeholder={t("searchChannelPlaceholder")}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
-        <SelectMenu
-          className="subs-sort"
-          value={sort}
-          label={t("subscriptionSort")}
-          options={[
-            { value: "name-asc", label: t("subscriptionSortNameAsc") },
-            { value: "name-desc", label: t("subscriptionSortNameDesc") },
-            { value: "latest-video", label: t("subscriptionSortLatestVideo") },
-            { value: "subscribed-recent", label: t("subscriptionSortRecentlyAdded") },
-            { value: "subscribers-desc", label: t("subscriptionSortSubscribers") },
-            { value: "videos-desc", label: t("subscriptionSortVideos") },
-          ] as const}
-          onChange={(next: SubscriptionSort) => {
-            setSort(next);
-            sessionStorage.setItem("subscriptionSort", next);
-          }}
-        />
-      </div>
+      <SubscriptionToolbar {...filters} />
 
       {bulkSelecting && <div className="subs-bulk-toolbar">
         <Checkbox
@@ -492,19 +420,7 @@ export default function SubscriptionsPage({ isAdmin }: { isAdmin: boolean }) {
                 onChange={(event) => setBulkChannelIds((current) => event.target.checked ? [...current, ch.channel_id] : current.filter((id) => id !== ch.channel_id))}
               />}
               <div className="subs-card-head">
-                <Link to={`/channel/${ch.channel_id}`} className="subs-card-main">
-                  {ch.thumbnail ? (
-                    <img className="subs-card-avatar" src={img(ch.thumbnail)} alt="" loading="lazy" />
-                  ) : (
-                    <div className="subs-card-avatar subs-card-avatar-fallback">
-                      {title.charAt(0).toUpperCase()}
-                    </div>
-                  )}
-                  <div className="subs-card-body">
-                    <div className="subs-card-title">{title}</div>
-                    {ch.subscriber_count && <div className="subs-card-meta">{ch.subscriber_count} {t("subscribers")}</div>}
-                  </div>
-                </Link>
+                <SubscriptionChannel channel={ch} />
                 {!ch.channel_id.startsWith("local:") && (
                 <IconButton
                   className="subs-card-sync-button"

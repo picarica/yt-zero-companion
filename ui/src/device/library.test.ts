@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { canWriteProgress, forgetSession, getEntry, setSession, syncLibrary, type Entry } from "./library";
+import { rememberFeed, saveFeedPreferences, savedFeedPreferences } from "./feedSnapshot";
+import type { AppSettings } from "../api";
 
 const realFetch = globalThis.fetch;
 const realStorage = globalThis.localStorage;
@@ -78,12 +80,16 @@ test("a verified newer offline sample syncs once, including a history visit", as
   expect(video.watch_position).toBe(39);
   expect(saved().pending).toBe(undefined);
   expect(saved().base.position).toBe(39);
+  expect(saved().lastPlayedAt).toBe(9000);
+  await syncLibrary(true);
+  expect(saved().lastPlayedAt).toBe(9000);
 });
 
 test("a newer server rewind replaces a pending sample without a write", async () => {
   const { saved, writes } = setup(14000);
   await syncLibrary();
   expect(saved().base.position).toBe(8);
+  expect(saved().lastPlayedAt).toBe(undefined);
   expect(saved().pending).toBe(undefined);
   expect(writes).toEqual([]);
 });
@@ -93,4 +99,22 @@ test("clock disagreement prevents automatic selection", async () => {
   await syncLibrary();
   expect(saved().conflict?.position).toBe(8);
   expect(writes).toEqual([]);
+});
+
+test("offline feed restores per-profile layout even if the order snapshot arrives first", () => {
+  const storage = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key),
+  } });
+  rememberFeed(owner.uuid, { channels: ["a", "b"], progress: ["film"] });
+  saveFeedPreferences(owner.uuid, { feed_day_dividers: "0", feed_sort: "arrival", grid_size: "280", keep_watched_in_feed: "1",
+    scheduled_progress_placement: "both", show_top_channels: "0" } as AppSettings);
+  const saved = savedFeedPreferences(owner.uuid);
+  expect(saved.channels).toEqual(["a", "b"]);
+  expect(saved.progress).toEqual(["film"]);
+  expect(saved.options).toEqual({ feedDayDividers: false, feedSort: "arrival", keepWatchedInFeed: true,
+    scheduledProgressPlacement: "both", showTopChannels: false });
+  expect(saved.cardSize).toBe("280");
+  expect(savedFeedPreferences("profile-b").progress).toEqual([]);
+  expect(savedFeedPreferences("profile-b").options.feedDayDividers).toBe(true);
 });
