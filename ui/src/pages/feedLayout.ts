@@ -31,21 +31,19 @@ export function feedDate(video: Pick<Video, "found_at" | "published_at">, sort: 
 export function feedLayout<T extends Video>(
   { videos, inProgress, queued }: FeedRows<T>, options: FeedOptions, now: Date, timeZone: string,
 ) {
-  const startedIds = options.scheduledProgressPlacement === "continue" ? new Set(inProgress.map(v => v.video_id)) : null;
+  const startedIds = new Set(inProgress.map(v => v.video_id));
   const scheduled = queued
-    .filter(v => v.bucket && (!v.show_from || parseAppTimestamp(v.show_from) <= now) && !startedIds?.has(v.video_id))
+    .filter(v => v.bucket && (!v.show_from || parseAppTimestamp(v.show_from) <= now) &&
+      (options.scheduledProgressPlacement !== "continue" || !startedIds.has(v.video_id)))
     .sort((a, b) => {
       const bucketDiff = BUCKET_ORDER.indexOf(a.bucket!) - BUCKET_ORDER.indexOf(b.bucket!);
       return bucketDiff || parseAppTimestamp(a.show_from ?? 0).getTime() - parseAppTimestamp(b.show_from ?? 0).getTime();
     });
 
-  // Chronological profiles keep partials in the grid unless they're outside the loaded feed.
-  const feedIds = new Set(videos.map(v => v.video_id));
-  const continuing = options.keepWatchedInFeed ? inProgress.filter(v => !feedIds.has(v.video_id)) : inProgress;
-  const lifted = new Set(continuing.map(v => v.video_id));
-  const grid = videos.filter(v => !lifted.has(v.video_id));
+  // Loading another grid page must never remove a video from Continue watching.
+  const grid = videos.filter(v => !startedIds.has(v.video_id));
   const days = options.feedDayDividers
     ? groupFeedByDay(grid, v => feedDate(v, options.feedSort), now, timeZone)
     : null;
-  return { continuing, scheduled, grid, days };
+  return { continuing: inProgress, scheduled, grid, days };
 }

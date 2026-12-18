@@ -20,7 +20,7 @@ export function cleanupLabel(hours: number) {
 }
 export const defaults = {
   tabs: defaultTabs, labels: true, hidePlaying: true, size: 120, largeControls: true, eink: false,
-  localFirst: true, playback: true, auto: true, background: true, wifi: true, charging: false, minutes: 30,
+  localFirst: true, playback: true, forceLandscape: true, auto: true, background: true, wifi: true, charging: false, minutes: 30,
   useServerCleanup: true, cleanupHours: 0,
 };
 export type Preferences = typeof defaults;

@@ -17,6 +17,7 @@ export const phoneSettings: Record<keyof Preferences | "notifications" | "sync" 
   hidePlaying: { view: "navigation", label: "Hide bar during playback" },
   largeControls: { view: "playback", label: "Large player controls", description: "Tap to show or hide controls. Double-tap left or right to skip 10 seconds. Keep tapping to skip farther." },
   localFirst: { view: "playback", label: "Prefer phone copy", description: "Play saved videos without streaming, even when online." },
+  forceLandscape: { view: "playback", label: "Force landscape in fullscreen", description: "Rotate the video to landscape when you enter fullscreen. Turn off to follow your phone’s rotation settings." },
   playback: { view: "playback", label: "Background playback", description: "Keep listening on Home, in other apps and with the screen locked. Tap PiP in the player to watch over Companion and other apps." },
   auto: { view: "downloads", label: "Copy all server downloads", description: "Save every completed download for this profile, including existing videos. Turn off to choose videos yourself." },
   notifications: { view: "downloads", label: "Download notifications", description: "Show progress while saving videos to this phone." },

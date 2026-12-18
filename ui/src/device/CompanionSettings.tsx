@@ -132,7 +132,7 @@ export default function CompanionSettings({ offline }: { offline: boolean }) {
           <BottomBar tabs={prefs.tabs} />
         </SettingsSection>}
         {view === "playback" && <SettingsSection title={names.playback} className="settings-display-group">
-          {toggle("largeControls")}{toggle("localFirst")}{toggle("playback")}
+          {toggle("largeControls")}{toggle("localFirst")}{toggle("forceLandscape")}{toggle("playback")}
         </SettingsSection>}
         {view === "downloads" && <>
           <SettingsSection title={names.downloads} description="Your server chooses video quality. Your phone has no separate download limit.">

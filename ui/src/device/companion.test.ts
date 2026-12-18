@@ -96,6 +96,13 @@ test("phone controls retain every supported preset and the last custom cleanup d
   }
 });
 
+test("fullscreen landscape defaults on for upgrades and can be disabled independently of background playback", () => {
+  expect(parsePreferences(null).forceLandscape).toBe(true);
+  expect(parsePreferences('{"playback":false}').forceLandscape).toBe(true);
+  expect(parsePreferences('{"forceLandscape":"false"}').forceLandscape).toBe(true);
+  expect(parsePreferences('{"forceLandscape":false}')).toEqual({ ...defaults, forceLandscape: false });
+});
+
 test("obsolete automatic PiP and portrait options do not override the player or grid after upgrade", () => {
   const saved = parsePreferences(JSON.stringify({ ...defaults, pip: true, singleColumn: true, playback: false, useServerCleanup: false, cleanupHours: 1 }));
   expect(saved).toEqual({ ...defaults, playback: false, useServerCleanup: false, cleanupHours: 1 });
@@ -132,7 +139,7 @@ test("phone search routes every preference to a valid category, not a server vie
   }
   for (const [query, view] of [
     ["retention", "downloads"], ["Wi-Fi", "sync"], ["wifi", "sync"], ["large player", "playback"],
-    ["PiP", "playback"], ["bottom bar", "navigation"], ["E-ink", "appearance"], ["eink", "appearance"],
+    ["PiP", "playback"], ["landscape", "playback"], ["bottom bar", "navigation"], ["E-ink", "appearance"], ["eink", "appearance"],
   ]) {
     expect(filterSettingsSearchEntries(entries, query)[0].view).toBe(view);
   }

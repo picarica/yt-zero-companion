@@ -84,24 +84,30 @@ function FeedShelf<T extends Video>({ section, videos, gridSize, width, renderCa
   const [expanded, setExpanded] = useState(false);
   const continuing = section === "continuing";
   const id = continuing ? "continue-watching-list" : "scheduled-feed-list";
+  const toggle = videos.length > 3 && (
+    <Button size="sm" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(value => !value)}>
+      {t(expanded ? "showLess" : "showMore")}
+    </Button>
+  );
   return <RevealRegion open={videos.length > 0}>
     <div className={continuing ? "continue-watching-section" : "time-section"}>
       <div className="time-section-header">
         <Clock size={16} />
         <span>{t(continuing ? "continueWatching" : "navWatchlist")}</span>
+        {continuing && <><span>({videos.length})</span>{toggle}</>}
       </div>
-      <div className={scroll.className}>
-        <div id={id} className={`h-scroll-row h-scroll-row--${gridSize} mobile-preview-row${expanded ? " is-expanded" : ""}`} ref={scroll.ref}>
-          {videos.map(v => <div key={v.video_id} className="h-scroll-card" style={{ width }}>{renderCard(v, section)}</div>)}
+      {continuing ? (
+        <div id={id} className={`video-grid video-grid--${gridSize}`}>
+          {(expanded ? videos : videos.slice(0, 3)).map(v => <Fragment key={v.video_id}>{renderCard(v, section)}</Fragment>)}
         </div>
-      </div>
-      {videos.length > 3 && (
-        <div className="mobile-preview-toggle">
-          <Button size="sm" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(value => !value)}>
-            {t(expanded ? "showLess" : "showMore")}
-          </Button>
+      ) : <>
+        <div className={scroll.className}>
+          <div id={id} className={`h-scroll-row h-scroll-row--${gridSize} mobile-preview-row${expanded ? " is-expanded" : ""}`} ref={scroll.ref}>
+            {videos.map(v => <div key={v.video_id} className="h-scroll-card" style={{ width }}>{renderCard(v, section)}</div>)}
+          </div>
         </div>
-      )}
+        {toggle && <div className="mobile-preview-toggle">{toggle}</div>}
+      </>}
     </div>
   </RevealRegion>;
 }

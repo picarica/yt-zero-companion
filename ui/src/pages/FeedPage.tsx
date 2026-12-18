@@ -215,7 +215,7 @@ export default function FeedPage({
       showToast(t("refreshed", { channels: r.channels, added: r.added }));
       setLoading(true);
       setPage(0);
-      await load(0);
+      await Promise.all([load(0), loadInProgress()]);
     } catch (e) {
       showToast(`${t("refreshError")} ${e instanceof Error ? e.message : e}`);
     } finally {
@@ -223,7 +223,7 @@ export default function FeedPage({
       emit("feed-refresh-finished");
       setRefreshing(false);
     }
-  }, [load, showToast, t]);
+  }, [load, loadInProgress, showToast, t]);
 
   const reloadView = useCallback(async () => {
     if (refreshingRef.current) return;

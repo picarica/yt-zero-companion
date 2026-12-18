@@ -15,7 +15,8 @@ Enter your server’s HTTPS address, such as `https://video.example.org:8443`, w
 ### Android playback in the built-in player
 
 - **Native PiP:** Tap **PiP** to watch over Companion, the home screen or other apps. Expand to return to Watch without restarting, or close to stop.
-- **Background playback:** Keep listening in other apps or with the screen locked. Pressing Home doesn’t start PiP.
+- **Fullscreen:** Rotate to landscape by default. Turn off **Force landscape in fullscreen** under **Companion settings → Playback** to follow your phone’s rotation settings.
+- **Background playback:** Keep listening in other apps or with the screen locked, even from fullscreen. Pressing Home doesn’t start PiP.
 - **Android media controls:** Play, pause, stop, seek or skip 10 seconds. Disconnecting headphones pauses playback.
 - **Touch controls:** Tap to toggle controls. Double-tap left or right to seek 10 seconds. Keep tapping to skip farther and see the total.
 - **Source selection:** Prefer phone copies even online, or choose **Use server player**.

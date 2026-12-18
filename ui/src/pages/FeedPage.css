@@ -143,6 +143,8 @@
 
 /* ---------- continue watching ---------- */
 .continue-watching-section { margin-bottom: 8px; }
+.continue-watching-section .time-section-header { flex-wrap: wrap; }
+.continue-watching-section .time-section-header button { margin-inline-start: auto; }
 .continue-title {
   margin-top: 6px; font-size: 12px; font-weight: 500; line-height: 1.3;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;

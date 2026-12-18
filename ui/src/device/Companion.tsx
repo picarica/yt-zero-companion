@@ -132,10 +132,10 @@ function ConnectedApp() {
   }, [prefs, mode]);
   useEffect(() => {
     if (mode === "loading") return;
-    const apply = () => send("appearance", { eink: prefs.eink });
+    const apply = () => send("appearance", { eink: prefs.eink, forceLandscape: prefs.forceLandscape });
     apply();
     return listen(({ type }) => { if (type === "ready") apply(); });
-  }, [prefs.eink, mode]);
+  }, [prefs.eink, prefs.forceLandscape, mode]);
   useEffect(() => {
     if (mode !== "online" || !currentOwner()) return;
     let timer: ReturnType<typeof setTimeout>;

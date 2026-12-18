@@ -74,9 +74,20 @@ test("local progress takes priority, lifts partials once, and never lifts comple
   expect(continuing[0].watch_position).toBe(15);
   expect(ids(grid).sort()).toEqual(["brief", "end", "short", "start"]);
   const chronological = layout(saved, { keepWatchedInFeed: true });
-  expect(chronological.continuing.length).toBe(0);
+  expect(ids(chronological.continuing)).toEqual(["local", "remote"]);
   expect(ids(chronological.grid).includes("finished")).toBe(true);
-  expect(ids(chronological.grid).includes("local")).toBe(true);
+  expect(ids(chronological.grid).includes("local")).toBe(false);
+});
+
+test("loading more grid pages cannot shrink Continue watching to just the latest video", () => {
+  const inProgress = [video("latest", {}, 12), video("second", {}, 30), video("third", {}, 6)];
+  const options = feedOptions({ keep_watched_in_feed: "1" });
+  for (const videos of [[], inProgress.slice(1), inProgress]) {
+    const rows = { videos: [...videos, video("new")], inProgress, queued: [] };
+    const { continuing, grid } = feedLayout(rows, options, now, "UTC");
+    expect(ids(continuing)).toEqual(["latest", "second", "third"]);
+    expect(ids(grid)).toEqual(["new"]);
+  }
 });
 
 test("scheduled shelf uses the same unlock time and placement settings as online", () => {

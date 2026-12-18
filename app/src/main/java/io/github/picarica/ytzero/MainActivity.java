@@ -3,6 +3,7 @@ package io.github.picarica.ytzero;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -38,10 +39,12 @@ import java.util.Collections;
 
 public final class MainActivity extends Activity {
     private static final String SETUP = "https://setup.invalid";
-    private FrameLayout root;
-    private PlayerWebView web;
+    private PlayerLayout root;
+    private WebView web;
     private View video;
     private WebChromeClient.CustomViewCallback closeVideo;
+    private boolean forceLandscape = true;
+    private int previousOrientation;
     static volatile boolean visible;
     private volatile PhoneStore store;
     private WebMessagePort port;
@@ -50,20 +53,20 @@ public final class MainActivity extends Activity {
     private PipActivity.Session picture;
     private final Runnable expirePause = this::stopSession;
 
-    private final class PlayerWebView extends WebView {
-        PlayerWebView() { super(MainActivity.this); }
+    private final class PlayerLayout extends FrameLayout {
+        PlayerLayout() { super(MainActivity.this); }
 
-        @Override protected void onWindowVisibilityChanged(int visibility) {
-            // Chromium otherwise suspends the decoder when only PiP or the service is visible.
-            super.onWindowVisibilityChanged(serviceStarted || picture != null ? VISIBLE : visibility);
+        @Override public void dispatchWindowVisibilityChanged(int visibility) {
+            // Chromium moves playback from the WebView to a sibling custom view in fullscreen.
+            super.dispatchWindowVisibilityChanged(serviceStarted || picture != null ? VISIBLE : visibility);
         }
 
-        void syncVisibility() { onWindowVisibilityChanged(getWindowVisibility()); }
+        void syncVisibility() { dispatchWindowVisibilityChanged(getWindowVisibility()); }
     }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        root = new FrameLayout(this);
+        root = new PlayerLayout();
         setContentView(root);
         appearance(getPreferences(MODE_PRIVATE).getBoolean("eink", false));
         if (Build.VERSION.SDK_INT >= 30) {
@@ -112,7 +115,7 @@ public final class MainActivity extends Activity {
             root.removeView(web);
             web.destroy();
         }
-        web = new PlayerWebView();
+        web = new WebView(this);
         web.setBackgroundColor(Color.TRANSPARENT);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -131,7 +134,9 @@ public final class MainActivity extends Activity {
                 if (video != null) { callback.onCustomViewHidden(); return; }
                 video = view;
                 closeVideo = callback;
+                previousOrientation = getRequestedOrientation();
                 root.addView(view);
+                if (forceLandscape) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
                 if (Build.VERSION.SDK_INT >= 30) {
                     var bars = getWindow().getInsetsController();
                     bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
@@ -154,6 +159,7 @@ public final class MainActivity extends Activity {
     }
 
     private void disconnect() {
+        exitVideo();
         if (picture != null) picture.close("cancel");
         stopSession();
         if (port != null) port.close();
@@ -165,7 +171,7 @@ public final class MainActivity extends Activity {
         if (!serviceStarted) return;
         stopService(new Intent(this, PlaybackService.class));
         serviceStarted = false;
-        web.syncVisibility();
+        root.syncVisibility();
     }
 
     private void stopSession() {
@@ -194,7 +200,7 @@ public final class MainActivity extends Activity {
             else {
                 startForegroundService(intent);
                 serviceStarted = true;
-                web.syncVisibility();
+                root.syncVisibility();
             }
             if (!playing) web.postDelayed(expirePause, 300000);
         } catch (IllegalStateException | SecurityException restricted) {
@@ -210,6 +216,7 @@ public final class MainActivity extends Activity {
         switch (type) {
             case "appearance":
                 boolean eink = data.getBoolean("eink");
+                forceLandscape = data.optBoolean("forceLandscape", true);
                 getPreferences(MODE_PRIVATE).edit().putBoolean("eink", eink).apply();
                 appearance(eink);
                 return;
@@ -271,7 +278,7 @@ public final class MainActivity extends Activity {
         if (session != picture) return;
         if (status.equals("hidden")) { send("activity", "value", 0); return; }
         if (session.closed) picture = null;
-        web.syncVisibility();
+        root.syncVisibility();
         send("picture", "token", session.token, "status", status);
     }
 
@@ -279,6 +286,7 @@ public final class MainActivity extends Activity {
         if (video == null) return;
         root.removeView(video);
         video = null;
+        if (getRequestedOrientation() != previousOrientation) setRequestedOrientation(previousOrientation);
         closeVideo.onCustomViewHidden();
         closeVideo = null;
         if (Build.VERSION.SDK_INT >= 30) getWindow().getInsetsController().show(WindowInsets.Type.systemBars());
