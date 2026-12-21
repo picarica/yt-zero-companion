@@ -97,8 +97,8 @@ export function useWatchPageController(audioModeRequested: boolean = false) {
   const [watchTogetherEnabled, setWatchTogetherEnabled] = useState(false);
   const [socialConfigReady, setSocialConfigReady] = useState(false);
   const [settings, setSettings] = useState<AppSettings | null>(null);
-  const shouldAutoplayOnLoad = !watchTogetherRoomId && (settings?.watch_autoplay_on_load === "1"
-    || (location.state as { watchAutoplayTransition?: unknown } | null)?.watchAutoplayTransition === true);
+  const transition = (location.state as { watchAutoplayTransition?: unknown } | null)?.watchAutoplayTransition;
+  const shouldAutoplayOnLoad = !watchTogetherRoomId && (typeof transition === "boolean" ? transition : settings?.watch_autoplay_on_load === "1");
   // Withheld until settings load: for a profile that turned suggestions off,
   // rendering them first and pulling them away is worse than a brief gap.
   const showRelated = settings ? settings.watch_show_related !== "0" : false;

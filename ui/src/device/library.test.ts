@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { canWriteProgress, completePlayback, forgetSession, getEntry, mergeMirror, onlineSample, sample, setSession, syncLibrary, trackStream, type Entry } from "./library";
+import { canWriteProgress, completePlayback, forgetSession, getEntry, mergeMirror, onlineSample, prepareServerPlayback, sample, setSession, syncLibrary, trackStream, type Entry } from "./library";
 import { shouldApplyServerPosition } from "./transport";
 import { rememberFeed, saveFeedPreferences, savedFeedPreferences } from "./feedSnapshot";
 import type { AppSettings, Video } from "../api";
@@ -85,6 +85,36 @@ test("a verified newer offline sample syncs once, including a history visit", as
   expect(saved().lastPlayedAt).toBe(9000);
   await syncLibrary(true);
   expect(saved().lastPlayedAt).toBe(9000);
+});
+
+test("switching to the server flushes the latest pause, not the last rendered position", async () => {
+  const { video } = setup(5000);
+  await syncLibrary();
+  const entry = getEntry("film")!;
+  sample(entry.key, 41.5, 65);
+  const saved = await prepareServerPlayback(entry);
+  expect(saved?.base.position).toBe(41.5);
+  expect(saved?.pending).toBe(undefined);
+  expect(video.watch_position).toBe(41.5);
+  setSession(owner, false);
+  expect(await prepareServerPlayback(entry)).toBe(undefined);
+});
+
+test("a failed sync or conflicting edit keeps playback on the phone", async () => {
+  const { video, writes } = setup(5000);
+  await syncLibrary();
+  const entry = getEntry("film")!;
+  sample(entry.key, 31, 65);
+  const fetch = globalThis.fetch;
+  globalThis.fetch = (async () => Response.json({}, { status: 503 })) as typeof fetch;
+  expect(await prepareServerPlayback(entry)).toBe(undefined);
+  expect(getEntry("film")?.pending?.position).toBe(31);
+  globalThis.fetch = fetch;
+  writes.length = 0;
+  video.watch_position = 18;
+  expect(await prepareServerPlayback(entry)).toBe(undefined);
+  expect(getEntry("film")?.conflict?.position).toBe(18);
+  expect(writes).toEqual([]);
 });
 
 test("a late stream acknowledgment cannot pause or rewind phone playback, but a new server seek can", async () => {

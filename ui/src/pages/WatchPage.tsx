@@ -369,6 +369,7 @@ export default function WatchPage() {
                   durationSeconds={parseVideoDurationSeconds(video.duration) ?? undefined}
                   src={video.local_source === 1 ? `/api/local-videos/${encodeURIComponent(video.video_id)}/media` : playerKind === "direct" ? (directProgressive ? api.directStreamUrl(video.video_id) : api.directHlsUrl(video.video_id)) : api.streamUrl(video.video_id)}
                   compatibilitySrc={playerKind === "local" && video.local_source !== 1 ? `${api.streamUrl(video.video_id)}?compat=1` : undefined}
+                  exactStart={sharedStartSeconds > 0}
                   poster={videoThumbnail(video.thumbnail)}
                   autoplay={shouldAutoplayOnLoad}
                   transportLocked={watchTogetherTransportLocked}

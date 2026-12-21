@@ -487,3 +487,12 @@ export function syncLibrary(refresh = false, choice?: Choice) {
   syncing = syncing.then(() => syncBatch(refresh, choice));
   return syncing;
 }
+
+export async function prepareServerPlayback({ id, key }: Entry) {
+  const current = getEntry(id);
+  if (!online || current?.key !== key || current.conflict) return;
+  if (current.pending) await syncLibrary();
+  // The profile, connection or pending sample can change while the write is in flight.
+  const saved = getEntry(id);
+  if (online && saved?.key === key && !saved.pending && !saved.conflict) return saved;
+}

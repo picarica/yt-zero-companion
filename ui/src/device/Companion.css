@@ -90,7 +90,8 @@
 .device-player .watch-layout > div { min-width: 0; }
 .device-player .watch-actions .ui-button { min-height: 44px; }
 .device-player .phone-back { display: flex; gap: 10px; justify-content: space-between; align-items: center; min-height: 44px; color: var(--text-2); font-size: 13px; }
-.phone-back a { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+.phone-back a { display: flex; align-items: center; gap: 6px; }
+.phone-back :is(a, .ui-button) { min-height: 44px; }
 @media (max-width: 640px) {
   .device-player .phone-back { margin-bottom: 14px; }
 }

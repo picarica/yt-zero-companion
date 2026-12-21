@@ -9,7 +9,7 @@ import { activeSponsorSkip, savedSponsorSegments } from "../sponsorblock";
 import { savedChapters, type Summary } from "./offlineCatalog";
 import { SavedRelated } from "./OfflineFeed";
 import { useArtwork } from "./useArtwork";
-import { isInitialSeek, shouldApplyServerPosition, type Handoff } from "./transport";
+import { isInitialSeek, playbackHandoff, shouldApplyServerPosition, type Handoff } from "./transport";
 import WatchSponsorPanel from "../components/watch/WatchSponsorPanel";
 import WatchPlayerModeToggle from "../components/watch/WatchPlayerModeToggle";
 import WatchSpeedMenu from "../components/watch/WatchSpeedMenu";
@@ -29,7 +29,7 @@ import { ArrowLeft, ArrowUpDown, CloudOff, Ellipsis, HardDriveDownload, Play, Re
 import { Alert, Button, Dialog, EmptyState, IconButton, Input, PageHeader, ProgressBar, SectionHeader } from "../components/ui";
 import type { LocalPlayerHandle } from "../components/LocalPlayer";
 import { isIncognitoMode } from "../incognitoMode";
-import { currentOwner, watchingId, playbackFile, removeEntry, retry as retrySave, sample, syncLibrary, useLibrary, useMirror, type Entry } from "./library";
+import { currentOwner, watchingId, playbackFile, prepareServerPlayback, removeEntry, retry as retrySave, sample, syncLibrary, useLibrary, useMirror, type Entry } from "./library";
 import { ServerLink } from "./ServerLink";
 
 const LocalPlayer = lazy(() => import("../components/LocalPlayer"));
@@ -227,6 +227,7 @@ export function DevicePlayer({ entry, offline, handoff }: { entry: Entry; offlin
   const rate = chosenSpeed ?? normalizePlaybackSpeed(video?.channel_playback_speed ?? speed) ?? "1";
   const [source, setSource] = useState("");
   const [error, setError] = useState("");
+  const [serverSwitch, setServerSwitch] = useState<"idle" | "saving" | "failed">("idle");
   const resume = entry.pending ?? entry.base;
   const [mode, setMode] = useState<Handoff>(() => handoff ?? { audio: false, autoplay: !entry.conflict,
     start: params.has("t") && !entry.conflict ? Number(params.get("t")) : resume.position === resume.duration ? 0 : resume.position ?? 0 });
@@ -280,6 +281,24 @@ export function DevicePlayer({ entry, offline, handoff }: { entry: Entry; offlin
     if (force) void syncLibrary();
   };
   const seek = (seconds: number) => player.current?.seekTo(seconds, true);
+  const switchToServer = async (button: HTMLButtonElement) => {
+    const media = screen.current?.querySelector<HTMLMediaElement>("video, audio");
+    const playback = media && playbackHandoff(media);
+    setServerSwitch("saving");
+    if (media && !media.paused) {
+      // The pause handler records the final position before we check for pending writes.
+      await new Promise<void>(resolve => {
+        media.addEventListener("pause", () => resolve(), { once: true });
+        media.pause();
+      });
+    }
+    const saved = await prepareServerPlayback(entry);
+    setServerSwitch(saved ? "idle" : "failed");
+    if (!saved || !button.isConnected || button.closest(".phone-dock") || (media && (!media.isConnected || !media.paused))) return;
+    const start = isIncognitoMode() ? playback?.start : saved.base.position;
+    const timestamp = start && start !== saved.base.duration ? `&t=${Math.floor(start)}` : "";
+    navigate(`/watch/${entry.id}?server${timestamp}`, { replace: true, state: { watchAutoplayTransition: playback?.autoplay } });
+  };
   const common = { title, channelTitle, artworkUrl: artwork, startSeconds: mode.start, autoplay: mode.autoplay && !entry.conflict,
     playbackRate: Number(rate), keyboardSeekSeconds: Number(settings?.keyboard_seek_seconds) || 5 };
   const toggleMode = (audio: boolean) => {
@@ -296,8 +315,13 @@ export function DevicePlayer({ entry, offline, handoff }: { entry: Entry; offlin
       <Link to="/" replace onClick={event => {
         if (history.state?.idx > 0) { event.preventDefault(); navigate(-1); }
       }}><ArrowLeft />Back</Link>
-      {!offline && !entry.pending && <Link to={`/watch/${entry.id}?server`} replace>Use server player</Link>}
+      {!offline && <Button variant="ghost" disabled={serverSwitch === "saving" || !!entry.conflict}
+        onClick={event => void switchToServer(event.currentTarget)}>
+        {serverSwitch === "saving" ? "Syncing progress…" : "Use server player"}
+      </Button>}
     </div>
+    {!offline && serverSwitch === "failed" && entry.pending && !entry.conflict &&
+      <p role="status">Couldn’t sync progress. Still using the phone copy. Try again.</p>}
     <div className="watch-layout"><div>
     <div className="watch-player-stage"><div className="cinema-player-wrap"><div className="watch-player-shell">
     <WatchPlayerModeToggle {...modeProps} />
