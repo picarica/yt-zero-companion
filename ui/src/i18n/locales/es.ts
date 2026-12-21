@@ -527,6 +527,8 @@ export const es: Locale = {
     feedEmptyNotFollowingTitle: "¿Y si empiezas por un canal?",
     feedEmptyNotFollowingDescription: "Sigue al menos un canal y esto dejará de parecer vacío al instante.",
     refresh: "Actualizar",
+    reloadFeed: "Volver a cargar el inicio",
+    checkForUploads: "Buscar vídeos nuevos en los canales",
     refreshError: "Error al actualizar:",
     loadMore: "Cargar más",
     reload: "Recargar",

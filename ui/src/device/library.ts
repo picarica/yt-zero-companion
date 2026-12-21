@@ -3,7 +3,7 @@ import { api, type Profile, type Video } from "../api";
 import { ApiError, http } from "../apiHttp";
 import { img } from "../img";
 import { deleteFile, readFile, saveFile, videoBlob } from "./media";
-import { reconcile, samePosition, visitTime, type Checkpoint, type Sample } from "./reconcile";
+import { reconcile, samePosition, visitTime, type Checkpoint, type Position, type Sample } from "./reconcile";
 import { available, listen, mediaUrl, send } from "./native";
 import { preferences, selectPreferences, subscribePreferences } from "./preferences";
 import { canClean, expiredCopies, type Candidate } from "./watchedCleanup";
@@ -26,6 +26,7 @@ export type Entry = {
   base: Checkpoint;
   lastPlayedAt?: number;
   pending?: Sample;
+  unconfirmed?: Position;
   conflict?: Checkpoint;
   syncError?: string;
   visit?: boolean;
@@ -97,7 +98,7 @@ export function mergeMirror(entries: Entry[], files: Entry[], uuid: string) {
     const active = stream?.uuid === uuid && stream.id === file.id ? stream.base : undefined;
     const base = active && active.observedAt > file.base.observedAt ? active : file.base;
     byId.set(file.id, { ...file, key: old?.key ?? `${uuid}:${file.id}`, native: true,
-      manual: file.manual || old?.manual, pending: old?.pending, conflict: old?.conflict,
+      manual: file.manual || old?.manual, pending: old?.pending, unconfirmed: old?.unconfirmed, conflict: old?.conflict,
       base: old && (old.pending || old.base.observedAt > base.observedAt) ? old.base : base });
   }
   return [...byId.values()];
@@ -395,6 +396,9 @@ async function syncOne(entry: Entry, choice?: Choice) {
   if (choice) {
     if (choice.local === pending && samePosition(choice.remote, server)) decision = choice.side;
     else if (!samePosition(pending, server)) decision = "ask";
+  } else if (decision === "ask" && !entry.conflict && entry.unconfirmed && samePosition(entry.unconfirmed, server)) {
+    // The server committed our PUT but its reply was lost as the phone went offline.
+    decision = "phone";
   } else if (decision === "ask" && !entry.conflict && clockVerified) {
     const visit = await findVisit(id, server).catch(() => undefined);
     decision = reconcile(entry.base, pending, server, visit);
@@ -412,10 +416,12 @@ async function syncOne(entry: Entry, choice?: Choice) {
   let base = server;
   if (decision === "phone") {
     const { position, duration, watched } = pending;
+    // /progress updates only the position and duration, not the watched flag.
+    update(key, { unconfirmed: { position, duration, watched: server.watched } });
     await api.saveProgress(id, position, duration);
     if (!current()) return;
     base = { position, duration, watched: server.watched, observedAt: Date.now() };
-    update(key, { base, conflict: undefined });
+    update(key, { base, conflict: undefined, unconfirmed: undefined });
     if (watched && !server.watched) {
       await api.complete(id);
       base = { ...base, watched: true };
@@ -424,7 +430,7 @@ async function syncOne(entry: Entry, choice?: Choice) {
     base = { ...base, observedAt: Date.now() };
   }
   const latest = current();
-  if (latest) update(key, { base, conflict: undefined, syncError: undefined,
+  if (latest) update(key, { base, conflict: undefined, unconfirmed: undefined, syncError: undefined,
     lastPlayedAt: samePosition(base, pending) ? pending.changedAt : undefined,
     ...(latest.pending === pending ? { pending: undefined, visit: undefined } : { visit: false }) });
 }

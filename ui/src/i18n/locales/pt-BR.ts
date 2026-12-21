@@ -523,6 +523,8 @@ export const ptBR: Locale = {
     "feedEmptyNotFollowingTitle": "Talvez começar com um canal?",
     "feedEmptyNotFollowingDescription": "Siga pelo menos um canal e este lugar se sentirá instantaneamente menos vazio.",
     "refresh": "Actualizar",
+    "reloadFeed": "Recarregar feed",
+    "checkForUploads": "Verificar se há novos vídeos nos canais",
     "refreshError": "Erro de atualização:",
     "loadMore": "Carregar mais",
     "reload": "Recarregar",

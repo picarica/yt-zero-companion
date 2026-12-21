@@ -48,7 +48,7 @@ export function FeedToolbar({ filters, refresh, refreshing, label }: {
       </button>
     } />
     <div className="toolbar-right">
-      <IconButton label={label ?? t("refresh")} icon={<RefreshCw className={refreshing ? "spin" : undefined} />} onClick={refresh} disabled={refreshing} />
+      <IconButton label={label ?? t("checkForUploads")} icon={<RefreshCw className={refreshing ? "spin" : undefined} />} onClick={refresh} disabled={refreshing} />
     </div>
   </div>;
 }

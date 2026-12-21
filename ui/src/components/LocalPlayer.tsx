@@ -253,7 +253,7 @@ const LocalPlayer = forwardRef<LocalPlayerHandle, {
   const [scrubbing, setScrubbing] = useState(false);
   const [hoverX, setHoverX] = useState<number | null>(null);
   // A player mounted while its fullscreen host is already fullscreen starts out fullscreen.
-  const [isFullscreen, setIsFullscreen] = useState(() => Boolean(fullscreenRef?.current && fullscreenRef.current.ownerDocument.fullscreenElement === fullscreenRef.current));
+  const [isFullscreen, setIsFullscreen] = useState(() => Boolean(fullscreenRef?.current && fullscreenRef.current.ownerDocument.fullscreenElement?.contains(fullscreenRef.current)));
 
   // ---------- subtitles ----------
   const trackRef = useRef<HTMLTrackElement>(null);

@@ -50,6 +50,7 @@ public final class MainActivity extends Activity {
     private WebMessagePort port;
     private String token = "";
     private boolean serviceStarted;
+    private boolean handingOff;
     private PipActivity.Session picture;
     private final Runnable expirePause = this::stopSession;
 
@@ -168,6 +169,7 @@ public final class MainActivity extends Activity {
 
     private void stopBackground() {
         web.removeCallbacks(expirePause);
+        handingOff = false;
         if (!serviceStarted) return;
         stopService(new Intent(this, PlaybackService.class));
         serviceStarted = false;
@@ -183,7 +185,8 @@ public final class MainActivity extends Activity {
 
     private void playback(JSONObject message) throws JSONException {
         String next = message.getString("token");
-        if (!next.equals(token)) stopSession();
+        if (!next.equals(token) && !handingOff) stopSession();
+        handingOff = false;
         token = next;
         boolean playing = message.getBoolean("playing");
         web.setKeepScreenOn(playing);
@@ -229,6 +232,14 @@ public final class MainActivity extends Activity {
                     }
                 }
                 return;
+            case "handoff":
+                // Dropping visibility between decoders can pause the replacement WebView player.
+                if (serviceStarted) {
+                    handingOff = true;
+                    web.removeCallbacks(expirePause);
+                    web.postDelayed(expirePause, 10000);
+                }
+                return;
             case "media": playback(data); return;
             case "pip":
                 if (picture == null && visible && hasWindowFocus()) {
@@ -244,7 +255,7 @@ public final class MainActivity extends Activity {
             case "pip-close":
                 if (picture != null && picture.token.equals(data.getString("token"))) picture.close(type.equals("pip-failed") ? "unavailable" : "cancel");
                 return;
-            case "close": if (token.equals(data.getString("token"))) stopSession(); return;
+            case "close": if (!handingOff && token.equals(data.getString("token"))) stopSession(); return;
             case "logout":
                 if (picture != null) picture.close("dismiss");
                 store = null;

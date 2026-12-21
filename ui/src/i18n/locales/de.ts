@@ -436,6 +436,8 @@ export const de: Locale = {
     feedEmptyNotFollowingTitle: "Wie wär’s erstmal mit einem Kanal?",
     feedEmptyNotFollowingDescription: "Folge mindestens einem Kanal, dann sieht es hier gleich weniger leer aus.",
     refresh: "Aktualisieren",
+    reloadFeed: "Feed neu laden",
+    checkForUploads: "Kanäle auf neue Videos prüfen",
     refreshError: "Fehler beim Aktualisieren:",
     loadMore: "Mehr laden",
     reload: "Neu laden",

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { Menu, Play, RefreshCw } from "lucide-react";
+import { Menu, Play } from "lucide-react";
 import type { ProfilePermissions } from "../api";
 import { emit, subscribe } from "../events";
 import ProfileMenu from "../components/ProfileMenu";
@@ -51,6 +51,7 @@ export default function AppTopBar({
   const seasonalLogoTheme = useSeasonalLogoTheme();
   const seasonal = incognito ? null : seasonalLogoTheme; // incognito keeps its own logo
   const location = useLocation();
+  const logoAction = location.pathname === "/" ? t("reloadFeed") : t("navToday");
   const [params] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
   const [solid, setSolid] = useState(window.scrollY > 8);
@@ -113,6 +114,8 @@ export default function AppTopBar({
       <Link
         to="/"
         className="topbar-logo"
+        title={logoAction}
+        aria-label={`${appName} · ${logoAction}`}
         onClick={(event) => {
           const plainLeftClick = event.button === 0
             && !event.metaKey
@@ -140,7 +143,6 @@ export default function AppTopBar({
           style={incognito ? undefined : seasonal ? ({ "--logo-icon-color": appIconColor } as CSSProperties) : { background: appIconColor }}
         >
           <span className="topbar-logo-default-icon">{incognito ? <SpyLogo /> : <Play fill="currentColor" />}</span>
-          <RefreshCw className="topbar-logo-refresh-icon" aria-hidden="true" />
           {seasonal && <SeasonalLogoAccessory theme={seasonal} />}
         </span>
         <span className="logo-text">{appName}</span>

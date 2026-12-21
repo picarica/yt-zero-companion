@@ -43,6 +43,20 @@ test("standard fullscreen is preferred when supported", async () => {
   expect(counts()).toEqual([0, 0]);
 });
 
+test("only a server player with a phone fallback uses a fullscreen host that survives handoff", () => {
+  const calls: string[] = [];
+  const stage = { requestFullscreen: async () => { calls.push("stage"); } };
+  const { root } = player(true, async () => { calls.push("player"); });
+  let saved = false;
+  Object.assign(root, { matches: () => true, closest: () => saved ? stage : null });
+  enterPlayerFullscreen(root);
+  saved = true;
+  enterPlayerFullscreen(root);
+  Object.assign(root, { matches: () => false });
+  enterPlayerFullscreen(root);
+  expect(calls).toEqual(["player", "stage", "player"]);
+});
+
 test("a rejected element request tries native video and handles its errors", async () => {
   const { root, counts } = player(true, () => Promise.reject(new Error("unsupported")));
   enterPlayerFullscreen(root);

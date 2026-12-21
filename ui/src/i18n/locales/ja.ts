@@ -523,6 +523,8 @@ export const ja: Locale = {
     "feedEmptyNotFollowingTitle": "チャンネルで始めるか?",
     "feedEmptyNotFollowingDescription": "少なくとも1つのチャネルをフォローすれば、この場所は即座に空に感じます。",
     "refresh": "リフレッシュ",
+    "reloadFeed": "フィードを再読み込み",
+    "checkForUploads": "チャンネルの新着動画を確認",
     "refreshError": "エラーをリフレッシュ:",
     "loadMore": "もっと見る",
     "reload": "リロード",

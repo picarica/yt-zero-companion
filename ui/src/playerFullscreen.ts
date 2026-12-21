@@ -14,8 +14,11 @@ export function enterPlayerFullscreen(root: HTMLElement): void {
   const nativeVideo = () => {
     try { (root.querySelector("video") as SafariVideo | null)?.webkitEnterFullscreen?.(); } catch {}
   };
-  if (root.requestFullscreen && root.ownerDocument.fullscreenEnabled !== false) {
-    try { void root.requestFullscreen().catch(nativeVideo); } catch { nativeVideo(); }
+  // The server element is removed during a phone handoff. Its fullscreen host must survive it.
+  const host = root.matches?.("[data-server-video]") && root.querySelector(".lp-video")
+    ? root.closest<HTMLElement>(".phone-stage[data-handoff]") ?? root : root;
+  if (host.requestFullscreen && root.ownerDocument.fullscreenEnabled !== false) {
+    try { void host.requestFullscreen().catch(nativeVideo); } catch { nativeVideo(); }
   } else nativeVideo();
 }
 

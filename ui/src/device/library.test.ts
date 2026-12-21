@@ -97,6 +97,52 @@ test("a late stream acknowledgment cannot pause or rewind phone playback, but a 
   expect(shouldApplyServerPosition(getEntry("film")!, 38)).toBe(true);
 });
 
+test("an interrupted progress reply does not turn our own saved position into a conflict", async () => {
+  const { video, saved } = setup(5000);
+  await syncLibrary();
+  const fetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const response = await fetch(input, init);
+    if (String(input).endsWith("/progress")) {
+      setSession(owner, false);
+      throw new TypeError("reply lost");
+    }
+    return response;
+  }) as typeof fetch;
+  sample("file", 27.613938, 65);
+  await syncLibrary();
+  expect(video.watch_position).toBe(27.613938);
+  sample("file", 52.458996, 65);
+  globalThis.fetch = fetch;
+  setSession(owner, true, false);
+  await syncLibrary();
+  expect(saved().conflict).toBe(undefined);
+  expect(saved().pending).toBe(undefined);
+  expect(video.watch_position).toBe(52.458996);
+});
+
+test("a different position after a lost reply is still a real conflict", async () => {
+  const { video, writes, saved } = setup(5000);
+  await syncLibrary();
+  const fetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith("/progress")) throw new TypeError("offline");
+    return fetch(input, init);
+  }) as typeof fetch;
+  sample("file", 27.613938, 65);
+  await syncLibrary();
+  setSession(owner, false);
+  sample("file", 52.458996, 65);
+  video.watch_position = 27.614;
+  globalThis.fetch = fetch;
+  writes.length = 0;
+  setSession(owner, true, false);
+  await syncLibrary();
+  expect(saved().conflict?.position).toBe(27.614);
+  expect(saved().pending?.position).toBe(52.458996);
+  expect(writes).toEqual([]);
+});
+
 test("stream completion and position acknowledgments can arrive in either order before an offline rewind", async () => {
   const { video, writes, saved } = setup(5000);
   await syncLibrary();

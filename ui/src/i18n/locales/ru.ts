@@ -523,6 +523,8 @@ export const ru: Locale = {
     "feedEmptyNotFollowingTitle": "Может, начать с канала?",
     "feedEmptyNotFollowingDescription": "Подпишитесь хотя бы на один канал, и здесь сразу станет не так пусто.",
     "refresh": "Обновить",
+    "reloadFeed": "Перезагрузить ленту",
+    "checkForUploads": "Проверить каналы на наличие новых видео",
     "refreshError": "Ошибка обновления:",
     "loadMore": "Загрузить ещё",
     "reload": "Перезагрузить",

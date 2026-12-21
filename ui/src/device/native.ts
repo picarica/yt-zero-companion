@@ -4,12 +4,14 @@ type Message = { type: string; uuid?: string; prefix?: string; id?: string; stat
 let port: MessagePort | undefined;
 let prefix = "";
 let account: string | undefined;
+export let inBackground = false;
 const listeners = new Set<(message: Message) => void>();
 export function listen(handler: (message: Message) => void) {
   listeners.add(handler);
   return () => { listeners.delete(handler); };
 }
 function receive(message: Message) {
+  if (message.type === "activity") inBackground = !message.value;
   if (message.type === "store") {
     if (!account || message.uuid !== account) return;
     prefix = message.prefix ?? "";

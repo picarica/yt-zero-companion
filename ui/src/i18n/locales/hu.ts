@@ -434,6 +434,8 @@ export const hu: Locale = {
     feedEmptyNotFollowingTitle: "Talán kezdhetnénk egy csatornával?",
     feedEmptyNotFollowingDescription: "Kövess legalább egy csatornát, és ez a hely azonnal kevésbé fog üresnek tűnni.",
     refresh: "Frissítés",
+    reloadFeed: "Hírfolyam újratöltése",
+    checkForUploads: "Új videók keresése a csatornákon",
     refreshError: "Frissítési hiba:",
     loadMore: "Továbbiak betöltése",
     reload: "Újratöltés",

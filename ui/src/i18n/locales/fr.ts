@@ -523,6 +523,8 @@ export const fr: Locale = {
     "feedEmptyNotFollowingTitle": "Peut-être commencer par une chaîne ?",
     "feedEmptyNotFollowingDescription": "Suivez au moins une chaîne et cet endroit paraîtra tout de suite moins vide.",
     "refresh": "Actualiser",
+    "reloadFeed": "Recharger le fil",
+    "checkForUploads": "Rechercher de nouvelles vidéos sur les chaînes",
     "refreshError": "Erreur d'actualisation :",
     "loadMore": "Charger plus",
     "reload": "Recharger",

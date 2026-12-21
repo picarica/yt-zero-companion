@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { listen, send } from "./native";
 import type { Entry } from "./library";
 import { preferences, subscribePreferences } from "./preferences";
+import { watchPhoneFrames } from "./videoFrames";
 
 export type WatchSource = "checking" | "server" | "phone";
 
@@ -80,6 +81,7 @@ export function useTransport(ref: RefObject<HTMLMediaElement | null>, title?: st
   useLayoutEffect(() => {
     const media = ref.current;
     if (!media) return;
+    const stopFrames = media instanceof HTMLVideoElement && media.closest("[data-phone-video]") ? watchPhoneFrames(media) : undefined;
     const token = crypto.randomUUID();
     let active = true;
     let started = false;
@@ -129,6 +131,7 @@ export function useTransport(ref: RefObject<HTMLMediaElement | null>, title?: st
     return () => {
       active = false;
       relinquish();
+      stopFrames?.();
       stopPreferences();
       unsubscribe();
       document.removeEventListener("visibilitychange", visibility);

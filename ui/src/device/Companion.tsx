@@ -7,10 +7,10 @@ import { invalidatePageGets } from "../apiHttp";
 import { subscribe } from "../events";
 import AppBootstrap from "../app-shell/AppBootstrap";
 import { Button, Input } from "../components/ui";
-import { currentOwner, forgetSession, refreshMirror, savedOwner, setSession, useEntry, useLibrary, usePhoneIndexReady } from "./library";
+import { currentOwner, forgetSession, getEntry, refreshMirror, savedOwner, setSession, useEntry, useLibrary, usePhoneIndexReady } from "./library";
 import { playbackHandoff, watchSource, type Handoff, type WatchSource } from "./transport";
 import { destinations, parsePreferences, usePreferences, type Tab } from "./preferences";
-import { listen, send } from "./native";
+import { inBackground, listen, send } from "./native";
 import { subscribeServerEvent } from "../serverEvents";
 import { tabIcons } from "./tabIcons";
 import { clocksMatch } from "./reconcile";
@@ -120,10 +120,11 @@ function ConnectedApp() {
       const wrap = document.querySelector<HTMLElement>(".watch-player[data-server-video]");
       const media = wrap?.querySelector<HTMLMediaElement>(".lp-video, .audio-mode-media");
       if (media && wrap?.dataset.serverVideo === saved.id && !saved.conflict) handoff = playbackHandoff(media);
+      if (handoff?.autoplay && prefs.playback) send("handoff");
       if (picture) setFloating({ ...picture, local: true });
     }
     setRoute({ key: watch.key, owner, source: next, handoff });
-  }, [watch, owner, mode, current, next, switching, saved, picture]);
+  }, [watch, owner, mode, current, next, switching, saved, picture, prefs.playback]);
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.style.setProperty("--phone-scale", String(prefs.size / 100));
@@ -188,12 +189,23 @@ function ConnectedApp() {
         if (active) setChecking(false);
       }
     };
-    let background = false;
-    const foreground = () => { if (!background && !document.hidden) void check(); };
+    const foreground = () => { if (!inBackground && !document.hidden) void check(); };
+    // Wi-Fi can stay connected while the route to the server disappears.
+    let waiting: number | undefined;
+    const stalled = (event: Event) => {
+      const media = event.target;
+      if (!(media instanceof HTMLMediaElement) || waiting !== undefined) return;
+      const id = media.closest<HTMLElement>(".watch-player[data-server-video]")?.dataset.serverVideo;
+      if (!id || !getEntry(id)?.bytes) return;
+      waiting = window.setTimeout(() => {
+        waiting = undefined;
+        if (media.isConnected && !media.ended && (media.error || (!media.paused && media.readyState < 3))) void check();
+      }, 750);
+    };
+    const stallEvents = ["waiting", "stalled", "error"];
+    stallEvents.forEach(type => document.addEventListener(type, stalled, true));
     const unlisten = listen(({ type, value }) => {
-      if (type !== "activity") return;
-      background = !value;
-      if (value) foreground();
+      if (type === "activity" && value) foreground();
     });
     const interval = setInterval(foreground, 15000);
     window.addEventListener("offline", offline);
@@ -204,6 +216,8 @@ function ConnectedApp() {
       active = false;
       unlisten();
       running?.abort();
+      clearTimeout(waiting);
+      stallEvents.forEach(type => document.removeEventListener(type, stalled, true));
       clearInterval(interval);
       window.removeEventListener("offline", offline);
       window.removeEventListener("online", check);
@@ -214,6 +228,11 @@ function ConnectedApp() {
   useLayoutEffect(() => {
     if (local || mode === "offline" || pathname === "/companion" || pathname === "/settings") window.scrollTo(0, 0);
   }, [pathname, local]);
+  useLayoutEffect(() => {
+    if ((!watching || !saved?.bytes || saved.conflict) && document.fullscreenElement?.matches(".phone-stage")) {
+      void document.exitFullscreen().catch(() => {});
+    }
+  }, [watching, saved?.bytes, saved?.conflict]);
 
   if (mode === "loading") return <AppBootstrap />;
   if (mode === "login") return <App />;
@@ -228,11 +247,13 @@ function ConnectedApp() {
     setFloating({ route: here, id: watching, owner, local, token: crypto.randomUUID(), pinned: false });
   };
   return <FloatingPlayer.Provider value={{ dock, enterPip }}>
-    {local && saved && <WatchSurface><DevicePlayer key={saved.key} entry={saved} offline={offline} handoff={current?.handoff} /></WatchSurface>}
-    {local && watching ? null : offline && currentOwner() && (page === "/companion" || page === "/settings") ?
-        <main className="content"><Suspense fallback={<AppBootstrap />}><CompanionSettings offline /></Suspense></main> :
-      !offline ? <App /> : !currentOwner() || page === "/downloads" ? <DeviceLibrary retry={checkNow} checking={checking} /> :
-      <OfflineFeed key={pathname} page={page ?? "/"} retry={checkNow} checking={checking} />}
+    <div className="phone-stage" data-handoff={watching && saved?.bytes && !saved.conflict ? "" : undefined}>
+      {local && saved && <WatchSurface><DevicePlayer key={saved.key} entry={saved} offline={offline} handoff={current?.handoff} /></WatchSurface>}
+      {local && watching ? null : offline && currentOwner() && (page === "/companion" || page === "/settings") ?
+          <main className="content"><Suspense fallback={<AppBootstrap />}><CompanionSettings offline /></Suspense></main> :
+        !offline ? <App /> : !currentOwner() || page === "/downloads" ? <DeviceLibrary retry={checkNow} checking={checking} /> :
+        <OfflineFeed key={pathname} page={page ?? "/"} retry={checkNow} checking={checking} />}
+    </div>
     {(!offline || currentOwner()) && (!watching || !prefs.hidePlaying) && !pathname.startsWith("/shorts") && <Tabs />}
   </FloatingPlayer.Provider>;
 }

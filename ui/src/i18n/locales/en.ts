@@ -436,6 +436,8 @@ export const en = {
     feedEmptyNotFollowingTitle: "Maybe start with a channel?",
     feedEmptyNotFollowingDescription: "Follow at least one channel and this place will instantly feel less empty.",
     refresh: "Refresh",
+    reloadFeed: "Reload feed",
+    checkForUploads: "Check channels for new videos",
     refreshError: "Refresh error:",
     loadMore: "Load more",
     reload: "Reload",

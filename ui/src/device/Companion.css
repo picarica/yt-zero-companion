@@ -72,6 +72,18 @@
 .phone-feed .card-info { overflow-wrap: anywhere; }
 .device-conflict { display: grid; gap: 10px; }
 .device-player .device-screen:fullscreen { width: 100vw; height: 100dvh; }
+.phone-stage:not(:fullscreen) { display: contents; }
+.phone-stage:fullscreen { background: black; overflow: hidden; }
+.phone-stage:fullscreen > * { visibility: hidden; }
+.phone-stage:fullscreen .phone-watch .watch-player-shell {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  transition: none;
+}
+.phone-stage:fullscreen .phone-watch .watch-player { visibility: visible; width: 100%; height: 100%; transition: none; }
 .device-screen .shortcut-feedback--sponsorblock { top: 12px; bottom: auto; width: max-content; max-width: 90%; }
 .device-player { padding-top: 0; }
 .device-player :is(h1, strong) { overflow-wrap: anywhere; }

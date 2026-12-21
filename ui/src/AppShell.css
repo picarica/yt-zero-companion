@@ -554,29 +554,9 @@ body.cinema .topbar.topbar--solid {
   color: var(--text);
 }
 .topbar-logo:hover .logo-text { color: var(--text-2); }
-.topbar-logo-default-icon,
-.topbar-logo-refresh-icon {
-  grid-area: 1 / 1;
-  transition: opacity 220ms ease;
-}
 .topbar-logo-default-icon {
   display: grid;
-  opacity: 1;
   place-items: center;
-}
-.topbar--feed-refreshing .logo-mark {
-  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 16%, transparent);
-}
-.topbar--feed-refreshing .topbar-logo-default-icon { opacity: 0; }
-.topbar-logo-refresh-icon {
-  animation: topbar-feed-refresh-spin 850ms linear infinite;
-  animation-play-state: paused;
-  fill: none !important;
-  opacity: 0;
-}
-.topbar--feed-refreshing .topbar-logo-refresh-icon {
-  animation-play-state: running;
-  opacity: 1;
 }
 .topbar-refresh-progress {
   bottom: 0;
@@ -610,16 +590,12 @@ body.cinema .topbar.topbar--solid {
 .topbar--feed-refreshing .topbar-refresh-progress::after { animation-play-state: running; }
 .topbar--incognito > .topbar-refresh-progress { position: absolute; z-index: 2; }
 
-@keyframes topbar-feed-refresh-spin {
-  to { transform: rotate(360deg); }
-}
 @keyframes topbar-feed-refresh-progress {
   from { transform: translateX(-100%); }
   to { transform: translateX(278%); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .topbar-logo-refresh-icon { animation: none; }
   .topbar-refresh-progress::after { animation-duration: 2.4s; }
 }
 .search-wrap {

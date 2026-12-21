@@ -436,6 +436,8 @@ export const pl: Locale = {
     feedEmptyNotFollowingTitle: "Najpierw jakiś kanał, co?",
     feedEmptyNotFollowingDescription: "Dodaj choć jedną subskrypcję, a zrobi się tu trochę mniej pusto.",
     refresh: "Odśwież",
+    reloadFeed: "Odśwież stronę główną",
+    checkForUploads: "Sprawdź, czy na kanałach są nowe filmy",
     refreshError: "Błąd odświeżania:",
     loadMore: "Załaduj więcej",
     reload: "Przeładuj",
